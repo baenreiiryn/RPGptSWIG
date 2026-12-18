@@ -2,6 +2,7 @@
 
 import { ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
 import { compressImage } from "@/lib/characterCreation/images";
+import { buildDaggerheartHistoryPrompt, startingAnimalCompanion } from "@/lib/characterCreation/history";
 import CompendiumArt, { compendiumGlyph } from "@/components/CompendiumArt";
 import {
   CLASS_CONFIG,
@@ -249,6 +250,7 @@ export default function NewCampaignWizard({ ai, onBack, onComplete, mode = "new"
   const [history, setHistory] = useState("");
   const [historyBusy, setHistoryBusy] = useState(false);
   const [historyError, setHistoryError] = useState("");
+  const [lastGeneratedHistoryContext, setLastGeneratedHistoryContext] = useState("");
   const [characterImage, setCharacterImage] = useState("");
   const [appearance, setAppearance] = useState("");
   const [characterImageBusy, setCharacterImageBusy] = useState(false);
@@ -395,57 +397,25 @@ export default function NewCampaignWizard({ ai, onBack, onComplete, mode = "new"
       setHistoryError("Escolha classe, subclasse, ancestralidade e comunidade antes de gerar a história.");
       return;
     }
+    if (historyBusy || characterImageBusy || animalImageBusy) return;
 
     setHistoryBusy(true);
     setHistoryError("");
     try {
-      const tone = toneId === "custom"
-        ? customTone.trim()
-        : TONE_OPTIONS.find((toneOption) => toneOption.id === toneId)?.name || "Fantasia heroica";
-      const ancestry = mixedAncestry && selectedAncestryB
-        ? `${selectedAncestryA.name} + ${selectedAncestryB.name}`
-        : selectedAncestryA.name;
+      const prompt = currentHistoryPrompt();
+      if (!prompt) throw new Error("Revise as escolhas do personagem antes de gerar a história.");
       const response = await ai.respond({
         model: ai.model,
-        instructions: [
-          "Você ajuda a criar a história de um personagem de Daggerheart.",
-          "Escreva em português brasileiro, em terceira pessoa, com 3 a 5 parágrafos curtos.",
-          "Use as escolhas mecânicas fornecidas como inspiração narrativa, sem conceder vantagens, poderes ou itens que não foram escolhidos.",
-          "Inclua origem, uma motivação clara para se aventurar, algo importante que o personagem deixou para trás e pelo menos um gancho que o Mestre possa explorar.",
-          "Não estabeleça vínculos prévios com os companheiros da campanha, porque isso será decidido separadamente pelo jogador.",
-          "Não use títulos, listas ou markdown. Retorne somente a história pronta para ser editada pelo jogador.",
-        ].join("\n"),
+        instructions: prompt.instructions,
         input: [{
           role: "user",
-          content: [
-            `Nome: ${characterName.trim() || "ainda não definido"}.`,
-            `Pronomes: ${pronouns.trim() || "não definidos"}.`,
-            `Tom da campanha: ${tone}.`,
-            ...(toneId === "custom" && adventureHook.trim()
-              ? [`Gancho opcional da aventura: ${adventureHook.trim()}.`]
-              : []),
-            `Classe: ${selectedClass.name}.`,
-            `Descrição da classe: ${selectedClass.description || "não disponível"}.`,
-            `Subclasse: ${selectedSubclass.name}.`,
-            `Descrição da subclasse: ${selectedSubclass.description || "não disponível"}.`,
-            `Transformação inicial: ${daggerheartCompendium.entries.find(entry => entry.type === "transformation" && entry.transformationKey === transformation)?.name || "nenhuma"}.`,
-            `Ancestralidade: ${ancestry}.`,
-            `Descrição da ancestralidade principal: ${selectedAncestryA.description || "não disponível"}.`,
-            ...(mixedAncestry && selectedAncestryB
-              ? [`Descrição da segunda ancestralidade: ${selectedAncestryB.description || "não disponível"}.`]
-              : []),
-            `Comunidade: ${selectedCommunity.name}.`,
-            `Descrição da comunidade: ${selectedCommunity.description || "não disponível"}.`,
-            `Características de classe: ${selectedClassFeatures.map((feature) => feature.name).join(", ") || "nenhuma listada"}.`,
-            `Características de subclasse: ${selectedSubclassFeatures.map((feature) => feature.name).join(", ") || "nenhuma listada"}.`,
-            `Experiências escolhidas: ${experiences.filter((entry) => entry.trim()).join(" | ") || "não informadas"}.`,
-            "Crie uma história coerente com essas escolhas e apropriada para começar uma campanha.",
-          ].join("\n"),
+          content: prompt.content,
         }],
       });
       const narration = extractNarration(response).trim();
       if (!narration) throw new Error("O ChatGPT não retornou uma história.");
       setHistory(narration);
+      setLastGeneratedHistoryContext(prompt.content);
     } catch (error) {
       setHistoryError(error instanceof Error ? error.message : "Não foi possível gerar a história.");
     } finally {
@@ -587,7 +557,7 @@ export default function NewCampaignWizard({ ai, onBack, onComplete, mode = "new"
     traits,
   ]);
 
-  function equipmentResult(): InventoryItem[] {
+  function equipmentDraft(): Array<Omit<InventoryItem, "id">> {
     if (!classConfig) return [];
     const basics = classConfig.suggestedEquipment.filter((item) => {
       const entry = findEquipmentPreset(item, equipmentEntries);
@@ -603,8 +573,55 @@ export default function NewCampaignWizard({ ai, onBack, onComplete, mode = "new"
       if (entry && !canChooseStartingEquipment(entry, equipmentTier)) throw new Error(`${entry.name}: item indisponível para este patamar.`);
       return {...item, rarity: entry?.rarity || "common" as const, ...(entry?.sourceId ? {sourceId: entry.sourceId} : {}), ...(entry?.art ? {art: entry.art} : {})};
     });
-    const sourceItems = [...startingLoadoutInventory(equipmentLoadout, equipmentEntries, equipmentTier), ...presetItems];
-    return sourceItems.map((item) => ({ ...item, id: randomId("item") }));
+    return [...startingLoadoutInventory(equipmentLoadout, equipmentEntries, equipmentTier), ...presetItems];
+  }
+
+  function equipmentResult(): InventoryItem[] {
+    return equipmentDraft().map((item) => ({ ...item, id: randomId("item") }));
+  }
+
+  function animalCompanionResult() {
+    return startingAnimalCompanion({
+      isRanger,
+      name: animalName,
+      kind: animalKind,
+      image: animalImage,
+      appearance: animalAppearance,
+      damageType: animalDamageType,
+      experiences: [animalExperienceA, animalExperienceB],
+    });
+  }
+
+  function currentHistoryPrompt() {
+    if (!selectedClass || !selectedSubclass || !selectedAncestryA || !selectedCommunity) return undefined;
+    const choice = (entry: CompendiumEntry) => ({ name: entry.name, description: entry.description });
+    const ancestryFeatures = mixedAncestry
+      ? [primaryAncestryFeatures[0], secondaryAncestryFeatures[1]].filter(Boolean)
+      : primaryAncestryFeatures;
+    return buildDaggerheartHistoryPrompt({
+      name: characterName,
+      pronouns,
+      appearance,
+      tone: toneId === "custom" ? customTone.trim() : TONE_OPTIONS.find(option => option.id === toneId)?.name || "Fantasia heroica",
+      adventureHook: toneId === "custom" ? adventureHook : undefined,
+      level,
+      classEntry: choice(selectedClass),
+      subclassEntry: choice(selectedSubclass),
+      transformation: daggerheartCompendium.entries.find(entry => entry.type === "transformation" && entry.transformationKey === transformation)?.name,
+      ancestry: [selectedAncestryA, ...(mixedAncestry && selectedAncestryB ? [selectedAncestryB] : [])].map(choice),
+      community: choice(selectedCommunity),
+      classFeatures: selectedClassFeatures.map(feature => feature.name),
+      subclassFeatures: selectedSubclassFeatures.map(feature => feature.name),
+      ancestryFeatures: ancestryFeatures.map(feature => feature.name),
+      communityFeatures: selectedCommunityFeatures.map(feature => feature.name),
+      traits: TRAIT_ORDER.map(trait => `${TRAIT_LABELS[trait]}: ${traits[trait]}`),
+      experiences,
+      domainCards: availableCards.filter(card => domainCards.includes(card.id)).map(card => card.name),
+      equipment: equipmentDraft().map(item => item.name),
+      animalCompanion: animalCompanionResult(),
+      isBeastbound,
+      connections: companions.map(companion => ({ name: companion.name, connection: companionRelations[companion.id] || "" })),
+    });
   }
 
   function levelOneCharacterFromResult(result: NewCampaignBaseResult): CharacterState {
@@ -722,25 +739,7 @@ export default function NewCampaignWizard({ ai, onBack, onComplete, mode = "new"
         appearance: companion.appearance || "",
         connection: (companionRelations[companion.id] || "").trim(),
       })),
-      ...(isRanger && (animalName.trim() || animalKind.trim() || animalImage || animalAppearance.trim()) ? {
-        animalCompanion: {
-          name: animalName.trim() || "Companheiro animal",
-          kind: animalKind.trim(),
-          image: animalImage || undefined,
-          appearance: animalAppearance || undefined,
-          evasion: 10,
-          stress: 0,
-          maxStress: 3,
-          damageDie: "d6",
-          range: "Corpo a Corpo",
-          damageType: animalDamageType,
-          experiences: [animalExperienceA, animalExperienceB]
-            .map((name) => name.trim())
-            .filter(Boolean)
-            .map((name) => ({ name, bonus: 2 })),
-          training: [],
-        },
-      } : {}),
+      animalCompanion: animalCompanionResult(),
       armorSlots: armorSlotsFromItems(equipment),
     };
     const baseCharacter = levelOneCharacterFromResult(result);
@@ -760,6 +759,15 @@ export default function NewCampaignWizard({ ai, onBack, onComplete, mode = "new"
     ? customTone.trim() || "Personalizado"
     : TONE_OPTIONS.find((tone) => tone.id === toneId)?.name || "—";
   const selectedDomains = classConfig?.domains || [];
+  // Compare against the snapshot actually sent, even if fields change during the request.
+  let historyContextChanged = false;
+  if (step === 8 && lastGeneratedHistoryContext && history.trim()) {
+    try {
+      historyContextChanged = currentHistoryPrompt()?.content !== lastGeneratedHistoryContext;
+    } catch {
+      historyContextChanged = true;
+    }
+  }
 
   if (pendingAdvancement) {
     return (
@@ -1059,29 +1067,6 @@ export default function NewCampaignWizard({ ai, onBack, onComplete, mode = "new"
                 <label className="campaignWizardField"><span>Nome do personagem</span><input value={characterName} onChange={(event) => setCharacterName(event.target.value)} placeholder="Nome" /></label>
                 <label className="campaignWizardField"><span>Pronomes <em>opcional</em></span><input value={pronouns} onChange={(event) => setPronouns(event.target.value)} placeholder="Ex.: ela/dela" /></label>
               </div>
-              <div className="campaignWizardGeneratedField">
-                <div className="campaignWizardGeneratedFieldHeader">
-                  <div>
-                    <small>HISTÓRIA DO PERSONAGEM</small>
-                    <span>O ChatGPT usa ancestralidade, classe, subclasse, comunidade e as demais escolhas do personagem como base.</span>
-                  </div>
-                  {ai.connected
-                    ? <button className="campaignWizardAiButton" onClick={() => void generateHistory()} disabled={historyBusy}>{historyBusy ? "Gerando…" : history ? "↻ Gerar novamente" : "✦ Gerar com ChatGPT"}</button>
-                    : <button className="campaignWizardAiButton" onClick={() => void ai.onConnect()}>Conectar ChatGPT</button>}
-                </div>
-                <textarea
-                  className="campaignWizardGeneratedTextarea history"
-                  value={history}
-                  onChange={(event) => {
-                    setHistory(event.target.value);
-                    if (historyError) setHistoryError("");
-                  }}
-                  placeholder="Escreva a história manualmente ou use o ChatGPT para gerar uma base."
-                />
-                <small className="campaignWizardEditableHint">A história continua totalmente editável depois de gerada. Você pode acrescentar, remover ou reescrever qualquer parte.</small>
-                {historyError && <p className="campaignWizardError">{historyError}</p>}
-              </div>
-
               <div className="campaignWizardImageBlock">
                 <div className="campaignWizardSectionTitle"><small>REFERÊNCIA VISUAL</small><strong>Imagem do personagem</strong></div>
                 <div className="campaignWizardUploadRow">
@@ -1096,13 +1081,11 @@ export default function NewCampaignWizard({ ai, onBack, onComplete, mode = "new"
                     </div>
                   </div>
                 </div>
-                {appearance && (
-                  <div className="campaignWizardEditableAnalysis">
-                    <small>DESCRIÇÃO VISUAL · EDITÁVEL</small>
-                    <textarea value={appearance} onChange={(event) => setAppearance(event.target.value)} />
-                    <span>Edite livremente o texto gerado. “Regenerar descrição” substitui o conteúdo atual por uma nova análise da imagem.</span>
-                  </div>
-                )}
+                <div className="campaignWizardEditableAnalysis">
+                  <small>DESCRIÇÃO VISUAL · EDITÁVEL</small>
+                  <textarea aria-label="Descrição visual do personagem" value={appearance} onChange={(event) => setAppearance(event.target.value)} placeholder="Descreva a aparência do personagem ou analise sua imagem." disabled={characterImageBusy} />
+                  <span>A descrição atual será usada na história. Você pode preenchê-la manualmente sem enviar uma imagem.</span>
+                </div>
                 {characterImageError && <p className="campaignWizardError">{characterImageError}</p>}
               </div>
 
@@ -1156,13 +1139,11 @@ export default function NewCampaignWizard({ ai, onBack, onComplete, mode = "new"
                       </div>
                     </div>
                   </div>
-                  {animalAppearance && (
-                    <div className="campaignWizardEditableAnalysis">
-                      <small>DESCRIÇÃO VISUAL DO ANIMAL · EDITÁVEL</small>
-                      <textarea value={animalAppearance} onChange={(event) => setAnimalAppearance(event.target.value)} />
-                      <span>Você pode corrigir ou complementar a descrição manualmente depois da análise.</span>
-                    </div>
-                  )}
+                  <div className="campaignWizardEditableAnalysis">
+                    <small>DESCRIÇÃO VISUAL DO ANIMAL · EDITÁVEL</small>
+                    <textarea aria-label="Descrição visual do companheiro animal" value={animalAppearance} onChange={(event) => setAnimalAppearance(event.target.value)} placeholder="Ex.: lobo de pelo cinzento, olhos verdes e uma cicatriz na orelha." disabled={animalImageBusy} />
+                    <span>O nome, tipo e a descrição atual do companheiro serão usados na história, mesmo sem imagem.</span>
+                  </div>
                   {animalImageError && <p className="campaignWizardError">{animalImageError}</p>}
                 </div>
               )}
@@ -1180,6 +1161,31 @@ export default function NewCampaignWizard({ ai, onBack, onComplete, mode = "new"
                     <div className="campaignWizardCompanionBody"><strong>{companion.name}</strong><small>{companion.role}</small>{companion.appearance && <p>{companion.appearance}</p>}<label><span>Seu vínculo <em>opcional</em></span><input value={companionRelations[companion.id] || ""} onChange={(event) => setCompanionRelations((current) => ({ ...current, [companion.id]: event.target.value }))} placeholder="Ex.: crescemos na mesma vila" /></label></div>
                   </article>
                 ))}</div>}
+              </div>
+              <div className="campaignWizardGeneratedField">
+                <div className="campaignWizardGeneratedFieldHeader">
+                  <div>
+                    <small>HISTÓRIA DO PERSONAGEM</small>
+                    <span>Gere a história depois de preencher suas escolhas, aparência{isRanger ? ", companheiro animal" : ""} e vínculos. O ChatGPT recebe os dados atuais do personagem.</span>
+                  </div>
+                  {ai.connected
+                    ? <button className="campaignWizardAiButton" onClick={() => void generateHistory()} disabled={historyBusy || characterImageBusy || animalImageBusy}>{historyBusy ? "Gerando…" : history ? "↻ Gerar novamente" : "✦ Gerar com ChatGPT"}</button>
+                    : <button className="campaignWizardAiButton" onClick={() => void ai.onConnect()}>Conectar ChatGPT</button>}
+                </div>
+                {historyContextChanged && <p className="campaignWizardError" role="status">As escolhas mudaram desde a última geração. Gere novamente para usar os dados atuais ou ajuste a história manualmente.</p>}
+                <textarea
+                  className="campaignWizardGeneratedTextarea history"
+                  aria-label="História do personagem"
+                  value={history}
+                  disabled={historyBusy}
+                  onChange={(event) => {
+                    setHistory(event.target.value);
+                    if (historyError) setHistoryError("");
+                  }}
+                  placeholder="Escreva a história manualmente ou use o ChatGPT para gerar uma base."
+                />
+                <small className="campaignWizardEditableHint">A história continua editável. Gerar novamente substitui o texto pela nova versão.</small>
+                {historyError && <p className="campaignWizardError" role="alert">{historyError}</p>}
               </div>
             </div>
           )}
