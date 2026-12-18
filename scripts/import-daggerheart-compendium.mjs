@@ -1257,6 +1257,46 @@ for (const entry of entries.filter((item) => item.category === "equipment")) {
   }
   entry.art = artwork.art;
 }
+// Prefer the published, versioned supplement; the local generation tool can explicitly override it.
+const localSrd2Path = process.env.DAGGERHEART_SRD2_OVERLAY
+  ? path.resolve(process.env.DAGGERHEART_SRD2_OVERLAY)
+  : path.join(root, "lib", "compendium", "daggerheart-srd2.pt-BR.json");
+const localSrd2 = fs.existsSync(localSrd2Path) ? readJson(localSrd2Path) : null;
+if (localSrd2) {
+  for (const { entry: input, replace } of localSrd2.entries) {
+    const index = replace ? entries.findIndex((entry) => entry.id === replace) : -1;
+    if (replace && index < 0) throw new Error("Unknown SRD 2.0 replacement: " + replace);
+    const previous = index >= 0 ? entries[index] : null;
+    const entry = {
+      ...previous,
+      ...input,
+      mechanics: extractMechanics(input.description),
+      art: input.art || (previous?.sourceId === input.sourceId ? previous.art : null),
+    };
+    // Domain-card thumbnails use a shared domain symbol, even for renamed SRD cards.
+    if (input.type === "domainCard" && previous?.domain === input.domain && previous.art) {
+      entry.art = previous.art;
+    } else if (input.art && input.art !== previous?.art) {
+      delete entry.artSource;
+      delete entry.artLicense;
+    }
+    if (entry.art && !fs.existsSync(path.join(root, "public", entry.art))) {
+      throw new Error("Missing SRD 2.0 art: " + entry.art);
+    }
+    if (index < 0) entries.push(entry);
+    else entries[index] = entry;
+  }
+  if (entries.some(entry => entry.category === "environments")) {
+    categories.push({ id: "environments", name: "Ambientes", icon: "✧", description: "Cenários, dificuldades, impulsos e características de ambiente" });
+  }
+  for (const parent of entries.filter(entry => entry.type === "transformation")) {
+    const features = entries.filter(entry => entry.type === "transformationFeature" && entry.parent === parent.sourceId);
+    if (features.some(entry => entry.source === "srd2")) {
+      parent.description = features.map(entry => entry.name + "\n" + entry.description).join("\n\n");
+      parent.mechanics = extractMechanics(parent.description);
+    }
+  }
+}
 const seenEntryIds = new Set();
 for (const entry of entries) {
   if (seenEntryIds.has(entry.id)) throw new Error(`Duplicate compendium entry: ${entry.id}`);
@@ -1292,9 +1332,12 @@ const payload = {
     srd: "https://www.daggerheart.com/srd/",
     expansionSubclassSupplement: expansionSubclassSupplement.source.url,
     voidUnofficial: voidContent.source,
+    ...(localSrd2 ? { localSrd2: "https://www.daggerheart.com/srd/", localSrd2License: "https://darringtonpress.com/license/" } : {}),
   },
   categories,
-  entries: entries.map(applySessionRestRule),
+  entries: entries.map(entry => entry.source === "srd2" && ["rule", "environment", "adversary"].includes(entry.type)
+    ? entry
+    : applySessionRestRule(entry)),
 };
 
 fs.mkdirSync(path.dirname(outputPath), { recursive: true });

@@ -18,7 +18,11 @@ const rest=(s,phase,restId)=>call(s,'character_long_rest',{phase,restId,reason:'
 test('the GM receives long-rest rules for every imported session ability',()=>{
  const state=bard();const ability=gm.ownedCharacterAbilities(state).find(e=>e.sourceId==='Rally');
  assert.match(ability.description,/Uma vez por descanso longo/);assert.match(ability.description,/Ao iniciar um descanso longo/);assert.doesNotMatch(ability.description,/sessão/i);
- for(const entry of raw.entries)assert.doesNotMatch(entry.description,/sessão|session/i,entry.id);
+ for(const entry of raw.entries){
+  if(entry.source==="srd2"&&["rule","environment","adversary"].includes(entry.type)){
+   assert.equal(entry.sessionRest,undefined,entry.id+" should retain the GM-facing SRD rules");
+  }else assert.doesNotMatch(entry.description,/sessão|session/i,entry.id);
+ }
  assert.ok(gm.responseTools.some(t=>t.name==='character_long_rest'));
 });
 test('Inspiration expires at rest start and its spent use renews only after completion',()=>{

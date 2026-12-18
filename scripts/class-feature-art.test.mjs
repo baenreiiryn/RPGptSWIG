@@ -12,7 +12,7 @@ test("every class feature has distinct 256px WebP artwork with transparent round
   assert.equal(features.length, 42);
   assert.equal(new Set(features.map((feature) => feature.art)).size, 42);
   for (const feature of features) {
-    assert.match(feature.art || "", /^\/compendium\/daggerheart\/class-features\/[a-z0-9-]+\.webp$/);
+    assert.match(feature.art || "", /^\/compendium\/daggerheart\/(?:class-features|srd2)\/[a-z0-9-]+\.webp$/i);
     const assetPath = path.join(root, "public", feature.art.replace(/^\//, ""));
     assert.equal(fs.existsSync(assetPath), true, `${feature.name} artwork is missing: ${feature.art}`);
     const bytes = fs.readFileSync(assetPath);

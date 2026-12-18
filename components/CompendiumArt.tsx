@@ -16,6 +16,7 @@ export function compendiumGlyph(entry?: Pick<CompendiumEntry, "category" | "type
   if (entry.category === "communities") return "⌂";
   if (entry.category === "equipment") return "⚔";
   if (entry.category === "adversaries") return "♜";
+  if (entry.category === "environments") return "✧";
   return "◇";
 }
 

@@ -8,6 +8,7 @@ export type SessionRestRule = {
 /** Oracle house rule. Source files stay unchanged; imports use one shared conversion. */
 export function sessionRuleText(text: string): string {
   return text
+    .replace(/limite de Rodadas de Equipe da sess[aã]o/gi, "limite de Rodadas de Equipe entre descansos longos")
     .replace(/no\s+in[ií]cio\s+(?:de\s+cada|da)\s+sess[aã]o/gi, "Ao terminar um descanso longo")
     .replace(/no\s+fim\s+(?:de\s+cada|da)\s+sess[aã]o/gi, "Ao iniciar um descanso longo")
     .replace(/at[eé]\s+o\s+fim\s+(?:de\s+cada|da)\s+sess[aã]o/gi, match => `${match[0] === "A" ? "Até" : "até"} iniciar um descanso longo`)

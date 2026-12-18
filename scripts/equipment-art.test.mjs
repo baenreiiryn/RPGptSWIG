@@ -9,7 +9,7 @@ import { resolveEquipmentArt } from "../lib/equipmentArt.ts";
 import { startingLoadoutInventory } from "../lib/startingEquipment.ts";
 
 test("all 365 equipment entries use their own ID-matched artwork and all 368 original files are intact", () => {
-  const equipment = compendium.entries.filter((item) => item.category === "equipment");
+  const equipment = compendium.entries.filter((item) => item.category === "equipment" && item.source !== "srd2");
   assert.equal(equipment.length, 365);
   assert.equal(manifest.entries.length, 368);
   const index = new Map(manifest.entries.map((item) => [item.id, item]));
@@ -26,6 +26,19 @@ test("all 365 equipment entries use their own ID-matched artwork and all 368 ori
     assert.equal(bytes.toString("ascii", 0, 4), "RIFF", item.id);
     assert.equal(bytes.toString("ascii", 8, 12), "WEBP", item.id);
     assert.equal(createHash("sha256").update(bytes).digest("hex"), item.sha256, item.id);
+  }
+});
+
+test("all 277 SRD 2.0 equipment additions use their own artwork and resolve by stable ID", () => {
+  const additions = compendium.entries.filter(item => item.category === "equipment" && item.source === "srd2");
+  assert.equal(additions.length,277);
+  for (const entry of additions) {
+    assert.equal(entry.art,"/compendium/daggerheart/srd2/"+entry.id+".webp");
+    const bytes=fs.readFileSync(path.resolve("public","."+entry.art));
+    assert.equal(bytes.toString("ascii",0,4),"RIFF",entry.id);
+    assert.equal(bytes.toString("ascii",8,12),"WEBP",entry.id);
+    assert.equal(resolveEquipmentArt({name:entry.name,id:entry.id}),entry.art);
+    assert.equal(resolveEquipmentArt({name:entry.name,sourceId:entry.sourceId,type:entry.type}),entry.art);
   }
 });
 

@@ -42,9 +42,9 @@ test("importer links every existing subclass feature to its subclass and progres
   expectFeature("Veilstalker", "Order of the Specter", "specialization");
   expectFeature("Spectral Form", "Order of the Specter", "mastery");
   expectFeature("Horror Honed", "Order of the Specter", "mastery");
-  expectFeature("Favored Weapon", "Pact of the Wrathful", "foundation");
+  expectFeature(payload.sources.localSrd2 ? "Patron's Fury" : "Favored Weapon", "Pact of the Wrathful", "foundation");
   expectFeature("Menacing Reach", "Pact of the Wrathful", "specialization");
-  expectFeature("Divine Ire", "Pact of the Wrathful", "mastery");
+  expectFeature(payload.sources.localSrd2 ? "Otherworldly Ire" : "Divine Ire", "Pact of the Wrathful", "mastery");
 });
 
 test("character creation requests foundation subclass features by default", () => {

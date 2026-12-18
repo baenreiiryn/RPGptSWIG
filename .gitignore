@@ -9,3 +9,5 @@ dist/
 .DS_Store
 .vercel/
 *.tsbuildinfo
+.srd2-local/
+__pycache__/

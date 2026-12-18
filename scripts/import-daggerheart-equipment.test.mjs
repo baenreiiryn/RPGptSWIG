@@ -24,7 +24,7 @@ test("importer publishes translated equipment with stable entry types and descri
     description: "Armas, armaduras, consumíveis e itens de saque",
   });
 
-  const equipment = payload.entries.filter((entry) => entry.category === "equipment");
+  const equipment = payload.entries.filter((entry) => entry.category === "equipment" && entry.source !== "srd2");
   assert.equal(equipment.length, 365);
   assert.deepEqual(
     Object.fromEntries(["weapon", "armor", "consumable", "loot"].map((type) => [

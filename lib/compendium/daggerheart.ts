@@ -39,6 +39,8 @@ export type CompendiumEntry = {
   art?: string | null;
   artSource?: string;
   artLicense?: string;
+  sourcePage?: number;
+  legacySourceId?: string;
   motivesAndTactics?: string;
   sessionRest?: SessionRestRule;
   transformationKey?: "werewolf" | "vampire" | "ghost" | "reanimated" | "shapeshifter" | "demigod";
@@ -93,6 +95,7 @@ export function entryTypeLabel(type: string) {
     consumable: "Consumível",
     loot: "Item de saque",
     adversary: "Adversário",
+    environment: "Ambiente",
   } as Record<string, string>)[type] || type;
 }
 

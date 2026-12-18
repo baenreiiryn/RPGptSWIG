@@ -102,6 +102,7 @@ function EntryCard({ entry, onOpen, compact = false }: { entry: CompendiumEntry;
           {entry.type === "beastform" && <em>Patamar {entry.beastformTier}</em>}
           {entry.type === "subclassFeature" && entry.tier && <em>{subclassFeatureTierLabel(entry.tier)}</em>}
           {entry.source === "expansion" && <em>Expansão</em>}
+          {entry.source === "srd2" && <em>SRD 2.0</em>}
           {entry.source === "void-unofficial" && <em>The Void</em>}
         </div>
         <h3>{entry.name}</h3>
@@ -223,6 +224,7 @@ function EntryDetail({
             {entry.type === "subclassFeature" && entry.tier && <i>{subclassFeatureTierLabel(entry.tier)}</i>}
             <i>{entry.source === "expansion" ? "Conteúdo de expansão" : entry.source === "void-unofficial" ? "The Void · conteúdo não oficial" : entry.source === "srd2" ? "SRD 2.0" : entry.source === "srd" ? "SRD" : "Daggerheart"}</i>
             {entry.artSource?.includes("Foundryborne/daggerheart") && <i>Arte de domínio · Foundryborne · DPCGL</i>}
+            {entry.sourcePage && <i>SRD 2.0 · p. {entry.sourcePage}</i>}
           </div>
           <h2>{entry.name}</h2>
           {entry.originalName && entry.originalName !== entry.name && <small className="compOriginalName">{entry.originalName}</small>}
@@ -231,7 +233,7 @@ function EntryDetail({
           {entry.creationRestricted && <p className="equipmentRestriction">{entry.creationRestricted}</p>}
           {entry.motivesAndTactics && (
             <div className="compTactics">
-              <small>MOTIVAÇÕES E TÁTICAS</small>
+              <small>{entry.type === "environment" ? "IMPULSOS" : "MOTIVAÇÕES E TÁTICAS"}</small>
               <p>{entry.motivesAndTactics}</p>
             </div>
           )}
@@ -338,7 +340,7 @@ export default function DaggerheartCompendium({ onBack }: Props) {
         <aside className="compendiumCategories">
           <div className="compendiumSource">
             <div className="compendiumSourceSigil">◇</div>
-            <div><small>SISTEMA</small><strong>Daggerheart</strong><span>PT-BR · SRD</span></div>
+            <div><small>SISTEMA</small><strong>Daggerheart</strong><span>PT-BR · {daggerheartCompendium.sources.localSrd2 ? "SRD 2.0 + legado" : "SRD"}</span></div>
           </div>
           <button className={category === "all" ? "active" : ""} onClick={() => setCategory("all")}>
             <b>⌕</b><span><strong>Todos</strong><small>{daggerheartCompendium.entries.length}</small></span>
@@ -351,6 +353,7 @@ export default function DaggerheartCompendium({ onBack }: Props) {
           <div className="compendiumCredits">
             <small>FONTES</small>
             <p>Tradução PT-BR não oficial do SRD. Artes de adversários sob CC0. Ícones de dez domínios via Foundryborne sob DPCGL; Blood criado para o OracleRPG.</p>
+            {daggerheartCompendium.sources.localSrd2 && <p>Conteúdo adicional: <a href="https://www.daggerheart.com/srd/" target="_blank" rel="noreferrer">SRD 2.0</a>, © Critical Role, LLC, sob a <a href="https://darringtonpress.com/license/" target="_blank" rel="noreferrer">DPCGL</a>. Tradução e adaptação não oficiais, com base em Foundryborne e no SRD. Novas ilustrações originais geradas para o OracleRPG.</p>}
           </div>
         </aside>
 

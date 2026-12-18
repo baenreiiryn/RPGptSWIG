@@ -7,7 +7,8 @@ test('imported equipment has rarity and usable stats instead of allowing unclass
  const imported=spawnSync(process.execPath,['scripts/import-daggerheart-compendium.mjs'],{encoding:'utf8'});
  assert.equal(imported.status,0,imported.stderr);
  const entries=JSON.parse(fs.readFileSync('lib/compendium/daggerheart.generated.json','utf8')).entries.filter(e=>e.category==='equipment');
- assert.equal(entries.length,365);
+ assert.equal(entries.filter(e=>e.source!=="srd2").length,365);
+ assert.equal(entries.filter(e=>e.source==="srd2").length,277);
  for(const e of entries) assert.ok(['common','uncommon','rare','very-rare'].includes(e.rarity),e.sourceId+' has no rarity');
  const item=id=>entries.find(e=>e.sourceId===id);
  assert.equal(item('Broadsword').rarity,'common');

@@ -15,6 +15,12 @@ Only the DPCGL-permitted domain-card PNGs are copied by `scripts/sync-foundrybor
 
 Darrington Press™, Daggerheart™, and their respective logos are trademarks of Critical Role, LLC. The Foundryborne source states that its Darrington Press authorized-work marks are used with permission; this repository does not copy those logos or marks.
 
+## Daggerheart SRD 2.0 compendium supplement
+
+This product includes materials from the Daggerheart System Reference Document 2.0, © Critical Role, LLC, under the terms of the Darrington Press Community Gaming License (DPCGL). More information: https://www.daggerheart.com/srd/ and https://darringtonpress.com/license/.
+
+The supplemental records are unofficial Brazilian Portuguese translations and adaptations of the SRD dated August 25, 2026, including structured reference material from https://github.com/Foundryborne/daggerheart (commit `0ca8e2e`). The new WebP illustrations are original generated artwork created for OracleRPG, not copied from the SRD. Existing third-party illustrations retain their attribution.
+
 ## Timeline Builder reference
 
 OracleRPG's vertical campaign timeline is an independent implementation inspired by the public interaction concepts of `brunocalado/timeline-builder`.

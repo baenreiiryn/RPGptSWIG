@@ -65,7 +65,14 @@ test('each transformation has a distinct square WebP icon shared with its own fe
   const bytes=fs.readFileSync(path.join(process.cwd(),'public',parent.art));assert.equal(bytes.toString('ascii',0,4),'RIFF');assert.equal(bytes.toString('ascii',8,12),'WEBP');
   assert.equal(bytes.readUInt16LE(26)&0x3fff,256);assert.equal(bytes.readUInt16LE(28)&0x3fff,256);
   hashes.add(createHash('sha256').update(bytes).digest('hex'));
-  for(const feature of raw.entries.filter(entry=>entry.type==='transformationFeature'&&entry.parent===definition.sourceId))assert.equal(feature.art,parent.art);
+  for(const feature of raw.entries.filter(entry=>entry.type==='transformationFeature'&&entry.parent===definition.sourceId)){
+   if(feature.source==='srd2'&&feature.art?.includes('/srd2/')){
+    assert.equal(feature.art,'/compendium/daggerheart/srd2/'+feature.id+'.webp');
+    const featureBytes=fs.readFileSync(path.join(process.cwd(),'public',feature.art));
+    assert.equal(featureBytes.toString('ascii',0,4),'RIFF');
+    assert.equal(featureBytes.toString('ascii',8,12),'WEBP');
+   }else assert.equal(feature.art,parent.art);
+  }
  }
  assert.equal(hashes.size,6);
 });

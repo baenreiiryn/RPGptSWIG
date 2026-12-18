@@ -20,7 +20,7 @@ test("the organized compendium preserves every real entry exactly once", () => {
   assert.equal(displayed.length, entries.length);
   assert.equal(new Set(displayed.map((entry) => entry.id)).size, entries.length);
   assert.deepEqual(displayed.map((entry) => entry.id).sort(), entries.map((entry) => entry.id).sort());
-  for (const [category, parentCount, childCount] of [["classes", 15, 42], ["ancestries", 24, 48], ["communities", 15, 15], ["subclasses", 31, 149]]) {
+  for (const [category, parentCount, childCount] of [["classes", 15, 42], ["ancestries", 24, 48], ["communities", 15, 15], ["subclasses", 31, payload.sources.localSrd2 ? 150 : 149]]) {
     const section = sections.find((item) => item.category === category);
     assert.equal(section.kind, "families");
     assert.equal(section.families.length, parentCount);
@@ -37,7 +37,7 @@ test("equipment is grouped by ascending rarity and search keeps the correct rari
   const [section] = buildCompendiumSections(equipment, equipment, order);
   assert.equal(section.kind, "equipment");
   assert.deepEqual(section.rarities.map((group) => group.rarity), ["common", "uncommon", "rare", "very-rare"]);
-  assert.equal(flatten([section]).length, 365);
+  assert.equal(flatten([section]).length, equipment.length);
   for (const group of section.rarities) assert.ok(group.entries.every((entry) => entry.rarity === group.rarity));
   const item = equipment.find((entry) => entry.sourceId === "Legendary Longsword");
   const [filtered] = buildCompendiumSections(equipment, [item], order);

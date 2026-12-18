@@ -1,4 +1,5 @@
 import manifest from "./compendium/equipment-art.manifest.json" with { type: "json" };
+import catalog from "./compendium/daggerheart.generated.json" with { type: "json" };
 
 export type EquipmentArtIdentity = {
   id?: string;
@@ -8,12 +9,17 @@ export type EquipmentArtIdentity = {
   rarity?: string;
 };
 
-type ArtRecord = (typeof manifest.entries)[number];
+type ArtRecord = Pick<(typeof manifest.entries)[number], "id" | "name" | "sourceId" | "type" | "art">;
 const normalize = (value: string) => value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("pt-BR").trim();
-const byId = new Map(manifest.entries.map((item) => [item.id, item]));
+const additions: ArtRecord[] = catalog.entries.flatMap(item =>
+  item.source === "srd2" && item.category === "equipment" && item.art
+    ? [{id:item.id,name:item.name,sourceId:item.sourceId,type:item.type,art:item.art}]
+    : []);
+const records: ArtRecord[] = [...manifest.entries, ...additions];
+const byId = new Map(records.map((item) => [item.id, item]));
 const bySource = new Map<string, ArtRecord[]>();
 const byName = new Map<string, ArtRecord[]>();
-for (const item of manifest.entries) {
+for (const item of records) {
   for (const [index, key] of [[bySource, item.sourceId], [byName, normalize(item.name)]] as const) {
     const matches = index.get(key) || [];
     matches.push(item);
