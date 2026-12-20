@@ -1,6 +1,7 @@
 "use client";
 
 import { ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
+import GptModelPicker, { type GptModelSettings } from "@/components/GptModelPicker";
 import { compressImage } from "@/lib/characterCreation/images";
 import { buildDaggerheartHistoryPrompt, startingAnimalCompanion } from "@/lib/characterCreation/history";
 import CompendiumArt, { compendiumGlyph } from "@/components/CompendiumArt";
@@ -44,6 +45,7 @@ type AiResponse = { output?: unknown[]; output_text?: unknown };
 export type NewCampaignAiAdapter = {
   connected: boolean;
   model: string;
+  modelSettings: GptModelSettings;
   respond: (payload: {
     model: string;
     instructions: string;
@@ -312,10 +314,10 @@ export default function NewCampaignWizard({ ai, onBack, onComplete, mode = "new"
   }, [equipmentEntries, equipmentTier]);
 
   useEffect(() => {
-    if (step !== 8 || !ai.connected || companions.length || companionsBusy || companionsAutoStarted.current) return;
+    if (step !== 8 || !ai.connected || !ai.model || ai.modelSettings.economyMode || companions.length || companionsBusy || companionsAutoStarted.current) return;
     companionsAutoStarted.current = true;
     void generateCompanions();
-  }, [ai.connected, companions.length, companionsBusy, step]);
+  }, [ai.connected, ai.model, ai.modelSettings.economyMode, companions.length, companionsBusy, step]);
 
   function chooseClass(nextClassId: string) {
     setClassId(nextClassId);
@@ -1057,7 +1059,9 @@ export default function NewCampaignWizard({ ai, onBack, onComplete, mode = "new"
           {step === 8 && (
             <div className="campaignWizardStep">
               <div className="campaignWizardIntro"><small>PASSO 9</small><h1>Dê vida ao personagem.</h1><p>Conte quem ele é, adicione uma referência visual e defina os vínculos que já existem quando a campanha começar.</p></div>
-              {!ai.connected && (
+              {ai.connected ? (
+                <GptModelPicker settings={ai.modelSettings} disabled={historyBusy || companionsBusy || characterImageBusy || animalImageBusy} />
+              ) : (
                 <div className="campaignWizardAiNotice">
                   <div><small>CHATGPT DESCONECTADO</small><strong>Conecte para gerar a história, analisar imagens e criar os companheiros do grupo.</strong></div>
                   <button onClick={() => void ai.onConnect()}>Conectar ChatGPT</button>
@@ -1076,7 +1080,7 @@ export default function NewCampaignWizard({ ai, onBack, onComplete, mode = "new"
                     <div className="campaignWizardUploadActions">
                       <label className="campaignWizardUploadButton">{characterImageBusy ? "Processando…" : characterImage ? "Trocar imagem" : "Escolher imagem"}<input type="file" accept="image/*" onChange={uploadCharacterImage} disabled={characterImageBusy} /></label>
                       {characterImage && (ai.connected
-                        ? <button className="campaignWizardAiButton" onClick={analyzeCharacterImage} disabled={characterImageBusy}>{characterImageBusy ? "Analisando…" : appearance ? "↻ Regenerar descrição" : "✦ Gerar descrição"}</button>
+                        ? <button className="campaignWizardAiButton" onClick={analyzeCharacterImage} disabled={characterImageBusy || !ai.model}>{characterImageBusy ? "Analisando…" : appearance ? "↻ Regenerar descrição" : "✦ Gerar descrição"}</button>
                         : <button className="campaignWizardAiButton" onClick={() => void ai.onConnect()}>Conectar ChatGPT</button>)}
                     </div>
                   </div>
@@ -1134,7 +1138,7 @@ export default function NewCampaignWizard({ ai, onBack, onComplete, mode = "new"
                       <div className="campaignWizardUploadActions">
                         <label className="campaignWizardUploadButton">{animalImageBusy ? "Processando…" : animalImage ? "Trocar imagem" : "Escolher imagem"}<input type="file" accept="image/*" onChange={uploadAnimalImage} disabled={animalImageBusy} /></label>
                         {animalImage && (ai.connected
-                          ? <button className="campaignWizardAiButton" onClick={analyzeAnimalImage} disabled={animalImageBusy}>{animalImageBusy ? "Analisando…" : animalAppearance ? "↻ Regenerar descrição" : "✦ Gerar descrição"}</button>
+                          ? <button className="campaignWizardAiButton" onClick={analyzeAnimalImage} disabled={animalImageBusy || !ai.model}>{animalImageBusy ? "Analisando…" : animalAppearance ? "↻ Regenerar descrição" : "✦ Gerar descrição"}</button>
                           : <button className="campaignWizardAiButton" onClick={() => void ai.onConnect()}>Conectar ChatGPT</button>)}
                       </div>
                     </div>
@@ -1151,7 +1155,7 @@ export default function NewCampaignWizard({ ai, onBack, onComplete, mode = "new"
               <div className="campaignWizardCompanions">
                 <div className="campaignWizardCompanionHeader">
                   <div className="campaignWizardSectionTitle"><small>COMPANHEIROS</small><strong>Quem começa esta história ao seu lado?</strong></div>
-                  <button onClick={() => ai.connected ? void generateCompanions() : void ai.onConnect()} disabled={companionsBusy}>{!ai.connected ? "Conectar ChatGPT" : companionsBusy ? "Criando…" : companions.length ? "Gerar novamente" : "Criar com ChatGPT"}</button>
+                  <button onClick={() => ai.connected ? void generateCompanions() : void ai.onConnect()} disabled={companionsBusy || (ai.connected && !ai.model)}>{!ai.connected ? "Conectar ChatGPT" : companionsBusy ? "Criando…" : companions.length ? "Gerar novamente" : "Criar com ChatGPT"}</button>
                 </div>
                 <p className="campaignWizardHint">Depois de gerar o grupo, você pode registrar um vínculo prévio com qualquer companheiro. Se deixar em branco, vocês acabaram de se conhecer.</p>
                 {companionsError && <p className="campaignWizardError">{companionsError}</p>}
@@ -1169,7 +1173,7 @@ export default function NewCampaignWizard({ ai, onBack, onComplete, mode = "new"
                     <span>Gere a história depois de preencher suas escolhas, aparência{isRanger ? ", companheiro animal" : ""} e vínculos. O ChatGPT recebe os dados atuais do personagem.</span>
                   </div>
                   {ai.connected
-                    ? <button className="campaignWizardAiButton" onClick={() => void generateHistory()} disabled={historyBusy || characterImageBusy || animalImageBusy}>{historyBusy ? "Gerando…" : history ? "↻ Gerar novamente" : "✦ Gerar com ChatGPT"}</button>
+                    ? <button className="campaignWizardAiButton" onClick={() => void generateHistory()} disabled={!ai.model || historyBusy || characterImageBusy || animalImageBusy}>{historyBusy ? "Gerando…" : history ? "↻ Gerar novamente" : "✦ Gerar com ChatGPT"}</button>
                     : <button className="campaignWizardAiButton" onClick={() => void ai.onConnect()}>Conectar ChatGPT</button>}
                 </div>
                 {historyContextChanged && <p className="campaignWizardError" role="status">As escolhas mudaram desde a última geração. Gere novamente para usar os dados atuais ou ajuste a história manualmente.</p>}

@@ -1,10 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { availableModel, normalizeBridgeModels, type BridgeModel } from "@/lib/gptModelSelection";
 
 const BRIDGE_URL = "http://127.0.0.1:31415";
 
-export type BridgeModel = { slug: string; displayName: string };
+export type { BridgeModel } from "@/lib/gptModelSelection";
+export type ModelListStatus = "idle" | "loading" | "ready" | "error";
+const MODEL_KEY = "oraclerpg:gpt-model:v1";
+const ECONOMY_KEY = "oraclerpg:gpt-economy:v1";
 export type BridgeAccount = {
   email: string | null;
   name: string | null;
@@ -19,10 +23,27 @@ export function useOracleBridge() {
   const [status, setStatus] = useState<BridgeStatus>("checking");
   const [account, setAccount] = useState<BridgeAccount | null>(null);
   const [models, setModels] = useState<BridgeModel[]>([]);
-  const [model, setModel] = useState("");
+  const [modelPreference, setModelPreference] = useState("");
+  const [modelListStatus, setModelListStatus] = useState<ModelListStatus>("idle");
+  const [economyMode, setEconomyModePreference] = useState(false);
+  const model = availableModel(models, modelPreference);
   const [error, setError] = useState("");
+  const refreshing = useRef(false);
+
+  const setModel = useCallback((slug: string) => {
+    if (slug && !availableModel(models, slug)) return;
+    setModelPreference(slug);
+    try { window.localStorage.setItem(MODEL_KEY, slug); } catch {}
+  }, [models]);
+
+  const setEconomyMode = useCallback((enabled: boolean) => {
+    setEconomyModePreference(enabled);
+    try { window.localStorage.setItem(ECONOMY_KEY, enabled ? "1" : "0"); } catch {}
+  }, []);
 
   const refresh = useCallback(async () => {
+    if (refreshing.current) return;
+    refreshing.current = true;
     try {
       const response = await fetch(`${BRIDGE_URL}/health`, { cache: "no-store" });
       if (!response.ok) throw new Error();
@@ -31,27 +52,37 @@ export function useOracleBridge() {
       setStatus("ready");
       setError("");
       if (data.account?.connected) {
+        setModelListStatus((current) => current === "ready" ? current : "loading");
         try {
           const modelResponse = await fetch(`${BRIDGE_URL}/models`, { cache: "no-store" });
-          if (modelResponse.ok) {
-            const modelData = await modelResponse.json();
-            const nextModels = modelData.models || [];
-            setModels(nextModels);
-            setModel((current) => current || nextModels[0]?.slug || "");
-          }
-        } catch {}
+          if (!modelResponse.ok) throw new Error();
+          const modelData = await modelResponse.json();
+          if (!Array.isArray(modelData.models)) throw new Error();
+          setModels(normalizeBridgeModels(modelData.models));
+          setModelListStatus("ready");
+        } catch {
+          setModels([]);
+          setModelListStatus("error");
+        }
       } else {
         setModels([]);
-        setModel("");
+        setModelListStatus("idle");
       }
     } catch {
       setAccount(null);
       setModels([]);
+      setModelListStatus("idle");
       setStatus("missing");
+    } finally {
+      refreshing.current = false;
     }
   }, []);
 
   useEffect(() => {
+    try {
+      setModelPreference(window.localStorage.getItem(MODEL_KEY) || "");
+      setEconomyModePreference(window.localStorage.getItem(ECONOMY_KEY) === "1");
+    } catch {}
     void refresh();
     const timer = window.setInterval(() => void refresh(), 5000);
     return () => window.clearInterval(timer);
@@ -86,6 +117,7 @@ export function useOracleBridge() {
     include?: string[];
     toolChoice?: unknown;
   }) => {
+    if (!payload.model.trim()) throw new Error("Escolha um modelo do ChatGPT antes de usar o Mestre IA.");
     const response = await fetch(`${BRIDGE_URL}/responses`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -100,5 +132,5 @@ export function useOracleBridge() {
     return data.response;
   }, []);
 
-  return { status, account, models, model, setModel, error, refresh, connect, logout, respond };
+  return { status, account, models, model, modelPreference, modelListStatus, setModel, economyMode, setEconomyMode, error, refresh, connect, logout, respond };
 }

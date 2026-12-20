@@ -1,6 +1,7 @@
 "use client";
 import { useState, type ChangeEvent } from "react";
 import type { NewCampaignAiAdapter } from "./NewCampaignWizard";
+import GptModelPicker from "./GptModelPicker";
 import { compressImage } from "@/lib/characterCreation/images";
 import { extractNarration } from "@/lib/gm";
 import type { CyberpunkEra } from "@/lib/cyberpunk/types";
@@ -108,7 +109,9 @@ export default function CyberpunkOriginEditor({
   }
   return (
     <div className="cpForm">
-      {!ai.connected && (
+      {ai.connected ? (
+        <GptModelPicker settings={ai.modelSettings} disabled={!!busy} />
+      ) : (
         <div className="cpAiConnect">
           <p>Conecte o ChatGPT para gerar a história e analisar o retrato.</p>
           <button type="button" onClick={() => void ai.onConnect()}>
@@ -136,7 +139,7 @@ export default function CyberpunkOriginEditor({
           <small>Até 20 MB. A imagem será reduzida para salvar na ficha.</small>
           {value.image && (
             <div className="cpButtonRow">
-              <button disabled={!!busy || !ai.connected} onClick={analyze}>
+              <button disabled={!!busy || !ai.connected || !ai.model} onClick={analyze}>
                 {busy === "appearance" ? "Analisando…" : "Analisar aparência"}
               </button>
               <button
@@ -166,7 +169,7 @@ export default function CyberpunkOriginEditor({
           </label>
           <div className="cpSectionHeading">
             <h3>História e Lifepath</h3>
-            <button disabled={!!busy || !ai.connected} onClick={generate}>
+            <button disabled={!!busy || !ai.connected || !ai.model} onClick={generate}>
               {busy === "history"
                 ? "Gerando…"
                 : value.history

@@ -2,6 +2,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { GameState, Message } from "@/lib/game";
 import type { NewCampaignAiAdapter } from "./NewCampaignWizard";
+import GptModelPicker from "./GptModelPicker";
+import { modelDisplayName } from "@/lib/gptModelSelection";
 import type { CyberPendingRoll, CyberpunkState } from "@/lib/cyberpunk/types";
 import {
   makeCyberRoll,
@@ -68,6 +70,7 @@ export default function CyberpunkApp({
     [npcRole, setNpcRole] = useState(""),
     [questTitle, setQuestTitle] = useState(""),
     [questStage, setQuestStage] = useState("");
+  const [showModelSettings, setShowModelSettings] = useState(false);
   const current = useRef(state),
     alive = useRef(true),
     running = useRef(false),
@@ -216,6 +219,7 @@ export default function CyberpunkApp({
   function submit() {
     const text = input.trim();
     if (!text || busy || cp.pending || cp.recovery) return;
+    if (!ai.model) { setShowModelSettings(true); return; }
     const next = append(current.current, "player", text);
     publish(next);
     setInput("");
@@ -242,14 +246,21 @@ export default function CyberpunkApp({
             ☁ <span className="cpHideMobile">{cloudLabel}</span>
           </button>
           <button
-            aria-label="Conectar ChatGPT"
+            aria-label="Configurar ChatGPT e modelo do Mestre IA"
+            title={modelDisplayName(ai.modelSettings.models, ai.model) || "Escolher modelo"}
             className={ai.connected ? "connected" : ""}
-            onClick={() => void ai.onConnect()}
+            onClick={() => setShowModelSettings((current) => !current)}
           >
-            {ai.connected ? "GPT ●" : "GPT ○"}
+            {ai.connected ? (ai.model ? "GPT ●" : "Escolher GPT") : "GPT ○"}
           </button>
         </div>
       </header>
+      {showModelSettings && (
+        <section className="cpPanel cpModelSettings">
+          {ai.connected ? <GptModelPicker settings={ai.modelSettings} disabled={busy} /> : <button type="button" onClick={() => void ai.onConnect()}>Conectar ChatGPT</button>}
+          <button type="button" onClick={() => setShowModelSettings(false)}>Fechar</button>
+        </section>
+      )}
       <nav className="cpNav" aria-label="Navegação da campanha">
         {(
           [
@@ -450,7 +461,7 @@ export default function CyberpunkApp({
                   !!cp.pending ||
                   !!cp.recovery ||
                   !input.trim() ||
-                  !ai.connected
+                  !ai.connected || !ai.model
                 }
               >
                 Enviar →
