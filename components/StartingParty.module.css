@@ -1,0 +1,18 @@
+.count {
+  display: grid;
+  gap: 7px;
+  max-width: 24rem;
+  margin: 12px 0;
+  color: #e8dbf1;
+  font-size: 13px;
+}
+
+.count select {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid #5a3f70;
+  border-radius: 9px;
+  background: #140e1e;
+  color: inherit;
+  font-size: 16px;
+}

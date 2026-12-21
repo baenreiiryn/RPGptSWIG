@@ -3,6 +3,8 @@
 import { ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
 import GptModelPicker, { type GptModelSettings } from "@/components/GptModelPicker";
 import { compressImage } from "@/lib/characterCreation/images";
+import { generateStartingCompanions, startingCompanionOptions, startingPartyForSave, startingPartyReady, type CompanionDraft, type StartingCompanionCount } from "@/lib/characterCreation/startingParty";
+import partyStyles from "./StartingParty.module.css";
 import { buildDaggerheartHistoryPrompt, startingAnimalCompanion } from "@/lib/characterCreation/history";
 import CompendiumArt, { compendiumGlyph } from "@/components/CompendiumArt";
 import {
@@ -54,13 +56,6 @@ export type NewCampaignAiAdapter = {
     toolChoice?: { type: "function"; name: string };
   }) => Promise<AiResponse>;
   onConnect: () => void | Promise<void>;
-};
-
-type CompanionDraft = {
-  id: string;
-  name: string;
-  role: string;
-  appearance?: string;
 };
 
 export type NewCampaignResult = {
@@ -156,46 +151,6 @@ function randomId(prefix: string) {
   return `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-function normalizeJsonText(text: string) {
-  return text
-    .trim()
-    .replace(/^```(?:json)?\s*/i, "")
-    .replace(/\s*```$/i, "")
-    .trim();
-}
-
-function parseCompanions(text: string): CompanionDraft[] {
-  const cleaned = normalizeJsonText(text);
-  const candidates = [cleaned];
-  const arrayStart = cleaned.indexOf("[");
-  const arrayEnd = cleaned.lastIndexOf("]");
-  if (arrayStart >= 0 && arrayEnd > arrayStart) candidates.push(cleaned.slice(arrayStart, arrayEnd + 1));
-
-  for (const candidate of candidates) {
-    try {
-      const parsed = JSON.parse(candidate) as unknown;
-      const array = Array.isArray(parsed)
-        ? parsed
-        : parsed && typeof parsed === "object" && Array.isArray((parsed as { companions?: unknown[] }).companions)
-          ? (parsed as { companions: unknown[] }).companions
-          : [];
-      const companions: CompanionDraft[] = [];
-      for (const item of array) {
-        if (!item || typeof item !== "object") continue;
-        const value = item as Record<string, unknown>;
-        const name = String(value.name || "").trim();
-        const role = String(value.role || "").trim();
-        const appearance = String(value.appearance || "").trim();
-        if (!name || !role) continue;
-        companions.push({ id: randomId("companion"), name, role, appearance: appearance || undefined });
-        if (companions.length >= 4) break;
-      }
-      if (companions.length) return companions;
-    } catch {}
-  }
-  return [];
-}
-
 function traitDistributionIsValid(traits: Record<CharacterTraitName, number>) {
   const values = TRAIT_ORDER.map((trait) => traits[trait]).sort((a, b) => a - b);
   const required = [...REQUIRED_TRAIT_VALUES].sort((a, b) => a - b);
@@ -258,6 +213,7 @@ export default function NewCampaignWizard({ ai, onBack, onComplete, mode = "new"
   const [characterImageBusy, setCharacterImageBusy] = useState(false);
   const [characterImageError, setCharacterImageError] = useState("");
 
+  const [companionCount, setCompanionCount] = useState<StartingCompanionCount>(mode === "replacement" ? 3 : 0);
   const [companions, setCompanions] = useState<CompanionDraft[]>([]);
   const [companionRelations, setCompanionRelations] = useState<Record<string, string>>({});
   const [companionsBusy, setCompanionsBusy] = useState(false);
@@ -314,10 +270,10 @@ export default function NewCampaignWizard({ ai, onBack, onComplete, mode = "new"
   }, [equipmentEntries, equipmentTier]);
 
   useEffect(() => {
-    if (step !== 8 || !ai.connected || !ai.model || ai.modelSettings.economyMode || companions.length || companionsBusy || companionsAutoStarted.current) return;
+    if (mode !== "replacement" || step !== 8 || !ai.connected || !ai.model || ai.modelSettings.economyMode || companions.length || companionsBusy || companionsAutoStarted.current) return;
     companionsAutoStarted.current = true;
     void generateCompanions();
-  }, [ai.connected, ai.model, ai.modelSettings.economyMode, companions.length, companionsBusy, step]);
+  }, [ai.connected, ai.model, ai.modelSettings.economyMode, companions.length, companionsBusy, mode, step]);
 
   function chooseClass(nextClassId: string) {
     setClassId(nextClassId);
@@ -455,9 +411,19 @@ export default function NewCampaignWizard({ ai, onBack, onComplete, mode = "new"
     }
   }
 
+  function chooseCompanionCount(value: string) {
+    const count = startingCompanionOptions.find((option) => String(option) === value);
+    if (count === undefined || count === companionCount || companionsBusy || finishing) return;
+    setCompanionCount(count);
+    setCompanions([]);
+    setCompanionRelations({});
+    setCompanionsError("");
+  }
+
   async function generateCompanions() {
+    if (!companionCount || companionsBusy) return;
     if (!ai.connected || !ai.model) {
-      setCompanionsError("Conecte o ChatGPT para criar os companheiros da campanha.");
+      setCompanionsError("Conecte ou selecione um modelo de IA para gerar o grupo.");
       return;
     }
     setCompanionsBusy(true);
@@ -466,30 +432,30 @@ export default function NewCampaignWizard({ ai, onBack, onComplete, mode = "new"
       const tone = toneId === "custom"
         ? customTone.trim()
         : TONE_OPTIONS.find((toneOption) => toneOption.id === toneId)?.name || "Fantasia heroica";
-      const response = await ai.respond({
-        model: ai.model,
-        instructions: "Você cria companheiros de grupo para uma campanha de Daggerheart. Responda somente JSON válido, sem markdown ou comentários.",
-        input: [{
-          role: "user",
-          content: [
-            "Crie exatamente 3 companheiros de grupo distintos e adequados ao personagem abaixo.",
-            `Tom: ${tone}.`,
-            ...(toneId === "custom" && adventureHook.trim()
-              ? [`Gancho da aventura: ${adventureHook.trim()}.`]
-              : []),
-            `Classe: ${selectedClass?.name || classId}.`,
-            `Subclasse: ${selectedSubclass?.name || subclassId}.`,
-            `Ancestralidade: ${selectedAncestryA?.name || ancestryA}${mixedAncestry && selectedAncestryB ? ` + ${selectedAncestryB.name}` : ""}.`,
-            `Comunidade: ${selectedCommunity?.name || communityId}.`,
-            `História do personagem: ${history.trim() || "ainda não detalhada"}.`,
-            "Use o formato [{\"name\":\"...\",\"role\":\"...\",\"appearance\":\"...\"}].",
-            "Role deve dizer a função narrativa e/ou de aventura em uma frase curta. Appearance deve ser uma descrição visual curta.",
-          ].join("\n"),
-        }],
-      });
-      const text = extractNarration(response);
-      const parsed = parseCompanions(text);
-      if (!parsed.length) throw new Error("O ChatGPT retornou companheiros em um formato inesperado. Tente gerar novamente.");
+      const parsed = await generateStartingCompanions(companionCount, async (count) => {
+        const response = await ai.respond({
+          model: ai.model,
+          instructions: "Você cria companheiros de grupo para uma campanha de Daggerheart. Responda com um array JSON válido, sem markdown ou comentários.",
+          input: [{
+            role: "user",
+            content: [
+              `Quantidade de companheiros de grupo: ${count}. Retorne exatamente ${count} item(ns) no array, sem incluir o personagem do jogador ou seu companheiro animal.`,
+              `Tom: ${tone}.`,
+              ...(toneId === "custom" && adventureHook.trim()
+                ? [`Gancho da aventura: ${adventureHook.trim()}.`]
+                : []),
+              `Classe: ${selectedClass?.name || classId}.`,
+              `Subclasse: ${selectedSubclass?.name || subclassId}.`,
+              `Ancestralidade: ${selectedAncestryA?.name || ancestryA}${mixedAncestry && selectedAncestryB ? ` + ${selectedAncestryB.name}` : ""}.`,
+              `Comunidade: ${selectedCommunity?.name || communityId}.`,
+              `História do personagem: ${history.trim() || "ainda não detalhada"}.`,
+              "Use o formato [{\"name\":\"...\",\"role\":\"...\",\"appearance\":\"...\"}].",
+              "Role deve dizer a função narrativa e/ou de aventura em uma frase curta. Appearance deve ser uma descrição visual curta.",
+            ].join("\n"),
+          }],
+        });
+        return extractNarration(response);
+      }, () => randomId("companion"));
       setCompanions(parsed);
       setCompanionRelations({});
     } catch (error) {
@@ -524,6 +490,7 @@ export default function NewCampaignWizard({ ai, onBack, onComplete, mode = "new"
       );
       return Boolean(characterName.trim() && history.trim())
         && companionReady
+        && (mode === "replacement" || (!companionsBusy && startingPartyReady(companionCount, companions)))
         && !historyBusy
         && !characterImageBusy
         && !animalImageBusy;
@@ -533,6 +500,10 @@ export default function NewCampaignWizard({ ai, onBack, onComplete, mode = "new"
     ancestryA,
     ancestryB,
     characterImageBusy,
+    companionCount,
+    companions,
+    companionsBusy,
+    mode,
     characterName,
     classConfig,
     classId,
@@ -734,7 +705,7 @@ export default function NewCampaignWizard({ ai, onBack, onComplete, mode = "new"
         image: characterImage || undefined,
         appearance: appearance || undefined,
       },
-      companions: companions.map((companion) => ({
+      companions: (mode === "replacement" ? companions : startingPartyForSave(companionCount, companions)).map((companion) => ({
         id: companion.id,
         name: companion.name,
         role: companion.role,
@@ -1144,10 +1115,22 @@ export default function NewCampaignWizard({ ai, onBack, onComplete, mode = "new"
               <div className="campaignWizardCompanions">
                 <div className="campaignWizardCompanionHeader">
                   <div className="campaignWizardSectionTitle"><small>COMPANHEIROS</small><strong>Quem começa esta história ao seu lado?</strong></div>
-                  <button onClick={() => void generateCompanions()} disabled={companionsBusy || !ai.model}>{companionsBusy ? "Criando…" : companions.length ? "Gerar novamente" : "Criar com IA"}</button>
+                  {companionCount > 0 && <button type="button" onClick={() => void generateCompanions()} disabled={companionsBusy || !ai.connected || !ai.model || finishing || historyBusy || characterImageBusy || animalImageBusy}>{companionsBusy ? "Criando…" : companions.length ? "Gerar novamente" : "Criar com IA"}</button>}
                 </div>
-                <p className="campaignWizardHint">Depois de gerar o grupo, você pode registrar um vínculo prévio com qualquer companheiro. Se deixar em branco, vocês acabaram de se conhecer.</p>
-                {companionsError && <p className="campaignWizardError">{companionsError}</p>}
+                {mode === "new" && <label className={partyStyles.count}>
+                  <span>Com quantos companheiros começar?</span>
+                  <select value={companionCount} onChange={(event) => chooseCompanionCount(event.target.value)} disabled={companionsBusy || historyBusy || finishing}>
+                    {startingCompanionOptions.map((count) => <option key={count} value={count}>{count === 0 ? "Sozinho" : `${count} companheiro${count === 1 ? "" : "s"}`}</option>)}
+                  </select>
+                </label>}
+                {companionCount === 0
+                  ? <p className="campaignWizardHint">Você começa sem companheiros de grupo. Seu companheiro animal, se houver, permanece na ficha.</p>
+                  : <p className="campaignWizardHint">{mode === "new" && !companions.length
+                      ? ai.connected && ai.model
+                        ? "Gere o grupo escolhido ou selecione Sozinho para continuar sem grupo."
+                        : "Selecione um modelo para gerar o grupo ou escolha Sozinho para continuar."
+                      : "Você pode registrar um vínculo prévio com cada companheiro. Se deixar em branco, vocês acabaram de se conhecer."}</p>}
+                {companionsError && <p className="campaignWizardError" role="alert">{companionsError}</p>}
                 {companions.length > 0 && <div className="campaignWizardCompanionList">{companions.map((companion) => (
                   <article key={companion.id}>
                     <div className="campaignWizardCompanionAvatar">{companion.name.slice(0, 1).toUpperCase()}</div>

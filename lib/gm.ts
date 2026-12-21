@@ -161,8 +161,8 @@ export function buildCampaignOpeningPrompt(state: GameState, source: "creation" 
     "Inicie a aventura agora, sem esperar o jogador escrever a primeira ação.",
     "Use como base a história do personagem, ancestralidade, classe/subclasse, comunidade, experiências, equipamentos, gancho da aventura, tom da campanha, memórias de criação e companheiros presentes.",
     companionNames.length
-      ? `Companheiros inicialmente disponíveis no contexto: ${companionNames.join(", ")}. Inclua apenas quem fizer sentido estar presente na abertura.`
-      : "Não há companheiros NPC registrados para esta abertura.",
+      ? `Companheiros inicialmente disponíveis no contexto: ${companionNames.join(", ")}. Esses companheiros começam com o personagem. Não acrescente outros aliados iniciais ao grupo.`
+      : "O personagem começa sem companheiros de grupo; não invente aliados que já viajem com ele. O companheiro animal registrado na ficha, se houver, permanece. NPCs da cena não entram automaticamente para o grupo.",
     "Antes da narração final, use obrigatoriamente scene_set para registrar um local físico curto e concreto que represente a primeira cena (sala, rua, floresta, cidade, ruína etc.). Esse local será usado para buscar automaticamente a imagem da cena.",
     "Narre a primeira cena em alguns parágrafos curtos: estabeleça o ambiente, a atmosfera, a situação imediata e um elemento que convide o personagem a agir.",
     "Não escolha ações pelo personagem, não resolva decisões por ele e não peça nenhuma rolagem nesta abertura, pois o jogador ainda não declarou uma ação.",
