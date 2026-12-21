@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev --turbopack",
-    "build": "next build",
+    "build": "next build && node scripts/build-offline-assets.mjs",
     "start": "next start",
     "lint": "tsc --noEmit",
     "test": "node --test --test-concurrency=1 scripts/*.test.mjs",

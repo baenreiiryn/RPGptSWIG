@@ -3,6 +3,27 @@
 O APK usa a interface web publicada em `https://oraclerpg.vercel.app`, mas executa o
 runtime de Sign in with ChatGPT **dentro do próprio processo Android**.
 
+## Mestres IA: ChatGPT ou Gemma embarcado
+
+Em Configurações → Provedor e modelo do Mestre IA, escolha **ChatGPT (online)** ou
+**Gemma (no dispositivo)**. O provedor e o modelo ficam salvos no dispositivo.
+Não existe fallback para GPT: as requisições locais usam somente o runtime Android
+LiteRT-LM, sem credenciais de conta ou envio do prompt à internet.
+
+Os modelos Gemma 4 E2B-IT (2,59 GB, 8 GB RAM recomendados) e E4B-IT (3,66 GB,
+12 GB RAM recomendados) são baixados sob confirmação de repositórios
+`litert-community` com revisões fixas e verificação SHA-256. O APK não embute os
+pesos. Pode-se liberar a memória ou remover o arquivo nas configurações.
+O processamento padrão tenta GPU e, se a inicialização falhar, CPU; há opção
+CPU manual, e contextos 4K, 8K (padrão) e 16K. A execução de ferramentas continua
+no motor de regras web, não no modelo. O modo local reduz o contexto narrativo e
+não faz buscas automáticas na web. Qualidade e desempenho variam por aparelho.
+
+Para jogar sem internet, com o APK atualizado, baixe o modelo e selecione
+**Preparar interface offline** ainda conectado. A interface e o texto do
+compêndio são armazenados no cache; arte já visitada pode estar disponível,
+mas sincronização de campanhas, novos downloads e GPT exigem conexão.
+
 ## ChatGPT
 
 - servidor loopback local: `127.0.0.1:31415`;

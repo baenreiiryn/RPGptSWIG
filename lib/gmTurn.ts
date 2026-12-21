@@ -1,5 +1,7 @@
 import type { GameState, GmAppliedTool, GmTurnRecovery } from "@/lib/game";
 import { buildTurnInput, executeGmTool, extractNarration, extractRefusal, gmInstructions, responseTools } from "@/lib/gm";
+import { isLocalModel } from "@/lib/localAi";
+import { buildLocalTurnInput, localGmInstructions, localToolNames } from "@/lib/localGm";
 
 export type GmResponse = { output?: Array<Record<string, unknown>>; output_text?: unknown };
 type GmRequest = { model: string; instructions: string; input: unknown[]; tools?: unknown[]; toolChoice?: unknown };
@@ -73,7 +75,8 @@ export async function runGmTurn(
   };
   checkpoint();
   if (working.pendingRoll) return {state: {...working, gmRecovery: undefined}, narration: rollNarration(working, ""), refusal: ""};
-  const input: unknown[] = buildTurnInput(working, text);
+  const local = isLocalModel(options.model);
+  const input: unknown[] = local ? buildLocalTurnInput(working, text) : buildTurnInput(working, text);
   if (previous.length) input.push({
     role: "developer",
     content: "RETOMADA APÓS ERRO. Estes efeitos já foram aplicados ao estado atual. Não os repita nem gaste recursos novamente. Termine as etapas que faltam; pedidos de rolagem continuam exigindo request_player_roll.\n" + JSON.stringify(previous),
@@ -90,19 +93,22 @@ export async function runGmTurn(
     role: "developer",
     content: "GLÓRIA FINAL: a ação final é um CRÍTICO AUTOMÁTICO. Não peça dados para determinar sucesso; narre o feito e suas consequências.",
   });
+  const localNames = local ? localToolNames(working, text) : null;
   const availableTools = allowTools ? responseTools.filter((tool) =>
-    !options.allowedToolNames?.length || options.allowedToolNames.includes(tool.name)) : [];
+    options.allowedToolNames?.length ? options.allowedToolNames.includes(tool.name) : !localNames || localNames.has(tool.name)) : [];
+  const instructions = local ? localGmInstructions(working, text) : gmInstructions(working.campaign.system);
   let narration = "";
   let refusal = "";
   let repairRoll = false;
   let repairAttempts = 0;
-  for (let round = 0; round < 12; round++) {
+  for (let round = 0; round < (local ? 5 : 12); round++) {
     current();
     const tools = repairRoll ? availableTools.filter((tool) => tool.name === "request_player_roll") : availableTools;
+    const opening = local && round === 0 && text.startsWith("ABERTURA AUTOMÁTICA DA CAMPANHA") && tools.some((tool) => tool.name === "scene_set");
     const response = await respond({
-      model: options.model, instructions: gmInstructions(working.campaign.system), input: [...input],
+      model: options.model, instructions: local ? instructions : gmInstructions(working.campaign.system), input: [...input],
       ...(tools.length ? {tools} : {}),
-      ...(repairRoll ? {toolChoice: {type: "function", name: "request_player_roll"}} : {}),
+      ...(repairRoll ? {toolChoice: {type: "function", name: "request_player_roll"}} : opening ? {toolChoice: {type: "function", name: "scene_set"}} : {}),
     });
     current();
     const output = Array.isArray(response.output) ? response.output : [];

@@ -36,12 +36,14 @@ public final class OracleBridgeServer {
     }
 
     private final ChatGptClient chatGpt;
+    private final LocalModelClient localModel;
     private final ExecutorService pool = Executors.newCachedThreadPool();
     private volatile boolean running;
     private ServerSocket serverSocket;
 
     private OracleBridgeServer(Context context) {
         chatGpt = new ChatGptClient(context);
+        localModel = new LocalModelClient(context);
     }
 
     public synchronized void start() {
@@ -133,6 +135,7 @@ public final class OracleBridgeServer {
                     health.put("app", "OracleRPG");
                     health.put("version", BuildConfig.VERSION_NAME);
                     health.put("account", chatGpt.accountStatus());
+                    health.put("local", localModel.status());
                     writeJson(client, 200, health, origin);
                     return;
                 }
@@ -140,6 +143,28 @@ public final class OracleBridgeServer {
                     chatGpt.startAuthorization();
                     writeJson(client, 202, new JSONObject().put("ok", true), origin);
                     return;
+                }
+                if (path != null && path.startsWith("/local/")) {
+                    if (origin == null || !ALLOWED_ORIGINS.contains(origin)) {
+                        writeJson(client, 403, new JSONObject().put("error", "Origem não permitida."), origin);
+                        return;
+                    }
+                    if ("POST".equals(method)) {
+                        JSONObject payload = new JSONObject(bodyText.isEmpty() ? "{}" : bodyText);
+                        if ("/local/download".equals(path)) localModel.download(payload.getString("model"));
+                        else if ("/local/cancel-download".equals(path)) localModel.cancelDownload();
+                        else if ("/local/remove".equals(path)) localModel.remove(payload.getString("model"));
+                        else if ("/local/unload".equals(path)) localModel.unload();
+                        else if ("/local/responses".equals(path)) {
+                            writeJson(client, 200, new JSONObject().put("response", localModel.respond(payload)), origin);
+                            return;
+                        } else {
+                            writeJson(client, 404, new JSONObject().put("error", "Not found."), origin);
+                            return;
+                        }
+                        writeJson(client, 200, new JSONObject().put("ok", true), origin);
+                        return;
+                    }
                 }
                 if ("POST".equals(method) && "/auth/logout".equals(path)) {
                     chatGpt.logout();

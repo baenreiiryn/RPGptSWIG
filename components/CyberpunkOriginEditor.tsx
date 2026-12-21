@@ -109,16 +109,7 @@ export default function CyberpunkOriginEditor({
   }
   return (
     <div className="cpForm">
-      {ai.connected ? (
-        <GptModelPicker settings={ai.modelSettings} disabled={!!busy} />
-      ) : (
-        <div className="cpAiConnect">
-          <p>Conecte o ChatGPT para gerar a história e analisar o retrato.</p>
-          <button type="button" onClick={() => void ai.onConnect()}>
-            Conectar ChatGPT
-          </button>
-        </div>
-      )}
+      <GptModelPicker settings={ai.modelSettings} disabled={!!busy} />
       <div className="cpOriginLayout">
         <div className="cpPortraitEditor">
           {value.image ? (

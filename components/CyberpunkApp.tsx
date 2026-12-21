@@ -112,7 +112,7 @@ export default function CyberpunkApp({
   async function turn(text: string, g = current.current) {
     if (running.current) return;
     if (!ai.connected || !ai.model) {
-      setError("Conecte o ChatGPT e selecione um modelo para continuar.");
+      setError("Configure o provedor e selecione um modelo para continuar.");
       return;
     }
     running.current = true;
@@ -246,18 +246,18 @@ export default function CyberpunkApp({
             ☁ <span className="cpHideMobile">{cloudLabel}</span>
           </button>
           <button
-            aria-label="Configurar ChatGPT e modelo do Mestre IA"
+            aria-label="Configurar modelo do Mestre IA"
             title={modelDisplayName(ai.modelSettings.models, ai.model) || "Escolher modelo"}
             className={ai.connected ? "connected" : ""}
             onClick={() => setShowModelSettings((current) => !current)}
           >
-            {ai.connected ? (ai.model ? "GPT ●" : "Escolher GPT") : "GPT ○"}
+            {ai.connected ? (ai.model ? (ai.modelSettings.provider === "local" ? "IA local ●" : "GPT ●") : "Escolher IA") : "IA ○"}
           </button>
         </div>
       </header>
       {showModelSettings && (
         <section className="cpPanel cpModelSettings">
-          {ai.connected ? <GptModelPicker settings={ai.modelSettings} disabled={busy} /> : <button type="button" onClick={() => void ai.onConnect()}>Conectar ChatGPT</button>}
+          <GptModelPicker settings={ai.modelSettings} disabled={busy} />
           <button type="button" onClick={() => setShowModelSettings(false)}>Fechar</button>
         </section>
       )}

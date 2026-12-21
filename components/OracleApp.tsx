@@ -1022,7 +1022,7 @@ export default function OracleApp() {
   const selectedModelName = modelDisplayName(bridge.models, bridge.model);
 
   async function synthesizeTimelineForState(sourceState: GameState) {
-    if (bridge.economyMode || !bridge.account?.connected || !bridge.model) return [];
+    if (bridge.economyMode || !bridge.connected || !bridge.model) return [];
     const response = await bridge.respond({
       model: bridge.model,
       instructions: [
@@ -1040,7 +1040,7 @@ export default function OracleApp() {
   }
 
   useEffect(() => {
-    if (bridge.economyMode || state.cyberpunk || !ready || !activeCampaignId || !bridge.account?.connected || !bridge.model) return;
+    if (bridge.economyMode || state.cyberpunk || !ready || !activeCampaignId || !bridge.connected || !bridge.model) return;
     if (!state.messages.some((message) => message.role === "gm")) return;
     if (!timelineNeedsNarrativeSynthesis(state)) return;
     const requestKey = `${activeCampaignId}:${state.timelineVersion ?? 0}:${state.campaign.name}`;
@@ -1070,7 +1070,7 @@ export default function OracleApp() {
   }, [
     ready,
     activeCampaignId,
-    bridge.account?.connected,
+    bridge.connected,
     bridge.model,
     bridge.economyMode,
     state.messages.length,
@@ -1126,14 +1126,14 @@ export default function OracleApp() {
 
   useEffect(() => {
     if (state.cyberpunk || !ready || screen !== "campaign" || view !== "session" || !activeCampaignId) return;
-    if (bridge.status !== "ready" || !bridge.account?.connected || !bridge.model || gmBusy || gmRunningRef.current) return;
+    if (bridge.status !== "ready" || !bridge.connected || !bridge.model || gmBusy || gmRunningRef.current) return;
     if (hasGmNarration) return;
     const key = `${activeCampaignId}:${campaignEpochRef.current}:opening`;
     if (openingNarrationAttemptRef.current === key) return;
     void startCampaignOpening(state, "creation");
   }, [
     activeCampaignId,
-    bridge.account?.connected,
+    bridge.connected,
     bridge.model,
     bridge.status,
     gmBusy,
@@ -1144,7 +1144,7 @@ export default function OracleApp() {
   ]);
 
   useEffect(() => {
-    if (bridge.status !== "ready" || !bridge.account?.connected || !bridge.model) return;
+    if (bridge.status !== "ready" || !bridge.connected || !bridge.model) return;
     if (stateRef.current.cyberpunk || !activeCampaignId || screen !== "campaign" || view !== "session") return;
     if (hasGmNarration) return;
     const key = `${activeCampaignId}:${campaignEpochRef.current}:opening`;
@@ -1153,15 +1153,15 @@ export default function OracleApp() {
     openingNarrationAttemptRef.current = null;
     setOpeningNarrationError("");
     void startCampaignOpening(stateRef.current, "creation");
-  }, [bridge.status, bridge.account?.connected, bridge.model, hasGmNarration]);
+  }, [bridge.status, bridge.connected, bridge.model, hasGmNarration]);
 
   useEffect(() => {
     if (state.cyberpunk || !ready || screen !== "campaign" || view !== "session" || !activeCampaignId) return;
-    if (!bridge.account?.connected || !bridge.model) return;
+    if (!bridge.connected || !bridge.model) return;
     if (gmBusy || gmRunningRef.current) return;
     if (!hasGmNarration) return;
     if (state.sceneVisual?.scene === state.campaign.scene) return;
-    if (bridge.economyMode && !manualSceneSearchRef.current) return;
+    if (bridge.provider === "local" || (bridge.economyMode && !manualSceneSearchRef.current)) return;
 
     const scene = state.campaign.scene.trim();
     if (!scene) return;
@@ -1218,11 +1218,12 @@ export default function OracleApp() {
     })();
   }, [
     activeCampaignId,
-    bridge.account?.connected,
+    bridge.connected,
     bridge.model,
     bridge.economyMode,
     gmBusy,
     sceneImageBusy,
+    bridge.provider,
     hasGmNarration,
     lastGmMessage?.id,
     ready,
@@ -1245,7 +1246,7 @@ export default function OracleApp() {
   } as const)[cloud.status];
 
   const newCampaignAi = {
-    connected: Boolean(bridge.account?.connected),
+    connected: bridge.connected,
     model: bridge.model,
     modelSettings: bridge,
     respond: bridge.respond,
@@ -1619,7 +1620,7 @@ export default function OracleApp() {
     setGmError("");
     setView("session");
     setScreen("campaign");
-    if (bridge.status === "ready" && bridge.account?.connected && bridge.model) {
+    if (bridge.status === "ready" && bridge.connected && bridge.model) {
       await runGmNarration(
         next,
         [
@@ -2074,7 +2075,7 @@ export default function OracleApp() {
   async function startCraftAttempt(discipline: CraftDiscipline, selectedSlots: CraftingWorkshopSlot[], intent: string) {
     if (gmBusy || gmRunningRef.current || activeDiceRoll || stateRef.current.pendingRoll) return;
     if (countOccupiedCraftSlots(selectedSlots) < 2) return;
-    if (bridge.status !== "ready" || !bridge.account?.connected || !bridge.model) {
+    if (bridge.status !== "ready" || !bridge.connected || !bridge.model) {
       setShowConnect(true);
       return;
     }
@@ -2157,7 +2158,7 @@ export default function OracleApp() {
 
   async function startCampaignOpening(working: GameState, source: "creation" | "restart") {
     if (working.messages.some((message) => message.role === "gm")) return;
-    if (bridge.status !== "ready" || !bridge.account?.connected || !bridge.model) {
+    if (bridge.status !== "ready" || !bridge.connected || !bridge.model) {
       setShowConnect(true);
       return;
     }
@@ -2198,7 +2199,7 @@ export default function OracleApp() {
     allowedToolNames?: string[],
     finalizeLastGlory = false,
   ) {
-    if (bridge.status !== "ready" || !bridge.account?.connected || !bridge.model) {
+    if (bridge.status !== "ready" || !bridge.connected || !bridge.model) {
       const deferred: GameState = {
         ...working,
         gmRecovery: working.gmRecovery?.text === text ? working.gmRecovery : {
@@ -2207,7 +2208,7 @@ export default function OracleApp() {
       };
       stateRef.current = deferred;
       setState(deferred);
-      setGmError(bridge.account?.connected ? "Escolha o modelo do Mestre IA e retome a resposta pendente. Seu progresso foi preservado." : "A resposta do Mestre está aguardando conexão. Seu progresso foi preservado.");
+      setGmError(bridge.connected ? "Escolha o modelo do Mestre IA e retome a resposta pendente. Seu progresso foi preservado." : "A resposta do Mestre está aguardando conexão. Seu progresso foi preservado.");
       setShowConnect(true);
       return;
     }
@@ -2331,7 +2332,7 @@ export default function OracleApp() {
       return;
     }
 
-    if (bridge.status !== "ready" || !bridge.account?.connected || !bridge.model) {
+    if (bridge.status !== "ready" || !bridge.connected || !bridge.model) {
       setShowConnect(true);
       return;
     }
@@ -2359,7 +2360,7 @@ export default function OracleApp() {
       await retryGmNarration();
       return;
     }
-    if (bridge.status !== "ready" || !bridge.account?.connected || !bridge.model) {
+    if (bridge.status !== "ready" || !bridge.connected || !bridge.model) {
       setShowConnect(true);
       return;
     }
@@ -2419,14 +2420,14 @@ export default function OracleApp() {
 
             <button className="homeMenuCard" onClick={() => setScreen("settings")}>
               <span className="homeMenuIcon">⚙</span>
-              <div><strong>Configurações</strong><small>ChatGPT, nuvem e preferências</small></div>
+              <div><strong>Configurações</strong><small>Mestre IA, nuvem e preferências</small></div>
               <b>›</b>
             </button>
           </div>
 
           <div className="homeFooter">
-            <span className={bridge.account?.connected ? "onlineDot connected" : "onlineDot"} />
-            {bridge.account?.connected ? "ChatGPT conectado" : "Mestre IA desconectado"}
+            <span className={bridge.connected ? "onlineDot connected" : "onlineDot"} />
+            {bridge.connected ? (bridge.provider === "local" ? selectedModelName || "IA local disponível" : "ChatGPT conectado") : "Mestre IA desconectado"}
           </div>
         </section>
       </main>
@@ -2640,8 +2641,8 @@ export default function OracleApp() {
           <div className="settingsList">
             <button onClick={connectChatGPT}>
               <span className="settingsIcon">✦</span>
-              <div><strong>ChatGPT · Modelo do Mestre</strong><small>{bridge.account?.connected ? selectedModelName || "Escolha um modelo" : "Conectar Mestre IA"}</small></div>
-              <em className={bridge.account?.connected ? "statusConnected" : ""}>Configurar</em>
+              <div><strong>Provedor e modelo do Mestre IA</strong><small>{bridge.provider === "local" ? "Gemma local · " : "ChatGPT · "}{selectedModelName || "Configurar modelo"}</small></div>
+              <em className={bridge.connected ? "statusConnected" : ""}>Configurar</em>
             </button>
             <button onClick={() => setShowSync(true)}>
               <span className="settingsIcon">☁</span>
@@ -2655,8 +2656,8 @@ export default function OracleApp() {
             </button>
             <div className="settingsInfo">
               <span className="settingsIcon">ⓘ</span>
-              <div><strong>OracleRPG SWIG</strong><small>Sign in with ChatGPT · canal standalone</small></div>
-              <em>v0.2.6+</em>
+              <div><strong>OracleRPG SWIG</strong><small>ChatGPT e IA embarcada · canal standalone</small></div>
+              <em>v0.3+</em>
             </div>
           </div>
         </section>
@@ -2697,18 +2698,8 @@ export default function OracleApp() {
             <section className="connectModal" onClick={(e) => e.stopPropagation()}>
               <img src="/oracle-mark.svg" alt="" />
               <small>MESTRE IA</small>
-              <h2>{bridge.account?.connected ? "ChatGPT conectado" : "Conectar com ChatGPT"}</h2>
-              {bridge.account?.connected ? (
-                <>
-                  <p>Conectado como <b>{bridge.account.name || bridge.account.email || "conta ChatGPT"}</b>.</p>
-                  <GptModelPicker settings={bridge} disabled={gmBusy} />
-                  <button className="ghost" onClick={logoutChatGPT}>Desconectar</button>
-                </>
-              ) : bridge.status === "ready" ? (
-                <button className="primary enabled" onClick={() => bridge.connect()}>Continuar com ChatGPT</button>
-              ) : (
-                <p>O runtime local do Oracle ainda não foi detectado.</p>
-              )}
+              <h2>Provedor de inteligência artificial</h2>
+              <GptModelPicker settings={bridge} disabled={gmBusy} />
               <button className="closeText" onClick={() => setShowConnect(false)}>Fechar</button>
             </section>
           </div>
@@ -2720,7 +2711,7 @@ export default function OracleApp() {
 
   if (state.cyberpunk) return <CyberpunkApp key={activeCampaignId || "cyberpunk"} state={state} onChange={(next)=>{stateRef.current=next;setState(next);}} onHome={goHome} onSettings={()=>setScreen("settings")} ai={newCampaignAi} cloudLabel={cloudLabel} diceAppearances={diceAppearances} />;
 
-  const chatConnectionLabel = bridge.account?.connected ? selectedModelName || "escolher modelo" : bridge.status === "missing" ? "bridge offline" : "conectar";
+  const chatConnectionLabel = bridge.connected ? selectedModelName || "escolher modelo" : bridge.status === "missing" ? "bridge offline" : "conectar";
   const campaignControls = (
     <div className="campaignControls" role="group" aria-label="Navegação e conexões">
       <button type="button" className="campaignControl" onClick={goHome} aria-label="Voltar à tela principal" title="Voltar à tela principal">
@@ -2729,7 +2720,7 @@ export default function OracleApp() {
       <button type="button" className={`campaignControl cloudStatus ${cloud.status}`} onClick={() => setShowSync(true)} aria-label={`Nuvem: ${cloudLabel}`} title={`Nuvem: ${cloudLabel}`}>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 19a5 5 0 0 1-1-9.9A6.5 6.5 0 0 1 18.5 8 5.5 5.5 0 0 1 18 19Z" /></svg><i aria-hidden="true" />
       </button>
-      <button type="button" className={`campaignControl connection ${bridge.account?.connected ? "connected" : ""}`} onClick={connectChatGPT} aria-label={`ChatGPT: ${chatConnectionLabel}`} title={`ChatGPT: ${chatConnectionLabel}`}>
+      <button type="button" className={`campaignControl connection ${bridge.connected ? "connected" : ""}`} onClick={connectChatGPT} aria-label={`Mestre IA: ${chatConnectionLabel}`} title={`Mestre IA: ${chatConnectionLabel}`}>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H8l-5 2 1.5-5A8.5 8.5 0 1 1 21 11.5Z" /><path d="m12 7 1.3 3.2 3.2 1.3-3.2 1.3L12 16l-1.3-3.2-3.2-1.3 3.2-1.3Z" /></svg><i aria-hidden="true" />
       </button>
     </div>
@@ -2841,14 +2832,14 @@ export default function OracleApp() {
                     </>
                   ) : (
                     <div className="sceneImageStatus" role="status">
-                      <p>{sceneImageBusy ? "Buscando referência da cena…" : sceneImageError ? "Referência visual indisponível" : bridge.economyMode ? "Busca automática desativada" : "Aguardando referência da cena"}</p>
+                      <p>{bridge.provider === "local" ? "Busca web indisponível no modo local" : sceneImageBusy ? "Buscando referência da cena…" : sceneImageError ? "Referência visual indisponível" : bridge.economyMode ? "Busca automática desativada" : "Aguardando referência da cena"}</p>
                       {sceneImageErrorInfo && !sceneImageBusy && (
                         <div className="sceneImageErrorDetail" data-category={sceneImageErrorInfo.category} title={sceneImageErrorInfo.detail}>
                           <strong>{sceneImageErrorInfo.title}</strong>
                           <small>{sceneImageErrorInfo.detail}</small>
                         </div>
                       )}
-                      {(sceneImageError || bridge.economyMode) && !sceneImageBusy && (
+                      {bridge.provider !== "local" && (sceneImageError || bridge.economyMode) && !sceneImageBusy && (
                         <button
                           type="button"
                           className="sceneImageRetryButton"
@@ -2892,7 +2883,7 @@ export default function OracleApp() {
                     </button>
                   )}
                   {!hasGmNarration && !bridge.model && !gmBusy && (
-                    <button type="button" className="openingRetryButton" onClick={connectChatGPT}>{bridge.account?.connected ? "Escolher modelo para iniciar" : "Conectar ChatGPT para iniciar"}</button>
+                    <button type="button" className="openingRetryButton" onClick={connectChatGPT}>Configurar Mestre IA para iniciar</button>
                   )}
                 </div>
                 </div>
@@ -3699,27 +3690,8 @@ export default function OracleApp() {
           <section className="connectModal" onClick={(e) => e.stopPropagation()}>
             <img src="/oracle-mark.svg" alt="" />
             <small>MESTRE IA</small>
-            <h2>{bridge.account?.connected ? "ChatGPT conectado" : bridge.status === "missing" ? "Oracle Bridge necessário" : "Conectar com ChatGPT"}</h2>
-            {bridge.status === "missing" ? (
-              <>
-                <p>O plano ChatGPT precisa ser usado pelo runtime local. Inicie o Oracle Bridge neste computador; as credenciais nunca são enviadas ao Vercel ou ao Neon.</p>
-                <div className="bridgeCommand"><code>npm install</code><code>npm run bridge</code></div>
-                <button className="ghost" onClick={() => bridge.refresh()}>Verificar novamente</button>
-              </>
-            ) : bridge.account?.connected ? (
-              <>
-                <p>Conectado localmente como <b>{bridge.account.name || bridge.account.email || "conta ChatGPT"}</b>. O uso da IA conta no limite do próprio plano dessa conta.</p>
-                <GptModelPicker settings={bridge} disabled={gmBusy} />
-                <button className="ghost" onClick={logoutChatGPT}>Desconectar ChatGPT deste dispositivo</button>
-              </>
-            ) : (
-              <>
-                <p>O Oracle Bridge está ativo. O login abre no navegador do sistema usando o fluxo open-source oficial; não é necessário API key, empresa ou client secret.</p>
-                <button className="primary enabled" onClick={() => bridge.connect()}>Continuar com ChatGPT</button>
-              </>
-            )}
-            <div className="connectFlow"><span>OracleRPG</span><i>→</i><span>Bridge local</span><i>→</i><span>ChatGPT</span></div>
-            {bridge.error && <p className="modalNote">{bridge.error}</p>}
+            <h2>Provedor de inteligência artificial</h2>
+            <GptModelPicker settings={bridge} disabled={gmBusy} />
             <button className="ghost" onClick={() => setShowConnect(false)}>Fechar</button>
           </section>
         </div>
