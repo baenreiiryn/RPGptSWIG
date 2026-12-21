@@ -32,6 +32,9 @@ import {
 } from "@/hooks/useCloudSync";
 import { useOracleBridge } from "@/hooks/useOracleBridge";
 import GptModelPicker from "@/components/GptModelPicker";
+import PartyCompanions from "@/components/PartyCompanions";
+import partyStyles from "@/components/PartyCompanions.module.css";
+import { basicCompanionSheet, resolveCompanionOffer } from "@/lib/companions";
 import { modelDisplayName } from "@/lib/gptModelSelection";
 import { buildCampaignOpeningPrompt, extractNarration, extractRefusal, gmInstructions } from "@/lib/gm";
 import { runGmTurn } from "@/lib/gmTurn";
@@ -835,7 +838,7 @@ export default function OracleApp() {
   const [state, setState] = useState<GameState>(initialState);
   const [screen, setScreen] = useState<AppScreen>("home");
   const [view, setView] = useState<View>("session");
-  const [characterSheetMode, setCharacterSheetMode] = useState<"character" | "companion" | "beastforms" | "transformations">("character");
+  const [characterSheetMode, setCharacterSheetMode] = useState<"character" | "party" | "companion" | "beastforms" | "transformations">("character");
   const [memoryMode, setMemoryMode] = useState<"timeline" | "details">("timeline");
   const [input, setInput] = useState("");
   const [ready, setReady] = useState(false);
@@ -1093,7 +1096,8 @@ export default function OracleApp() {
   const showingBeastformSheet = hasBeastform && characterSheetMode === "beastforms";
   const hasExpansionSheet = state.campaign.system === "Daggerheart";
   const showingExpansionSheet = hasExpansionSheet && characterSheetMode === "transformations";
-  const showingCharacterSheet = !showingCompanionSheet && !showingBeastformSheet && !showingExpansionSheet;
+  const showingPartySheet = characterSheetMode === "party";
+  const showingCharacterSheet = !showingPartySheet && !showingCompanionSheet && !showingBeastformSheet && !showingExpansionSheet;
   const beastformTier = daggerheartTierForLevel(state.character.level);
   const availableBeastforms = hasBeastform ? availableBeastformsForCharacter(state.character, daggerheartCompendium.entries) : [];
   const deathBlocksActions = Boolean(
@@ -1489,6 +1493,7 @@ export default function OracleApp() {
         role: companion.role,
         relation: "friendly" as const,
         location: scene,
+        companion: basicCompanionSheet(campaignTime.campaignMinute, "Companheiro inicial da campanha."),
         appearance: companion.appearance.trim() || undefined,
       })),
       memories,
@@ -1574,6 +1579,7 @@ export default function OracleApp() {
       role: companion.role,
       relation: "friendly" as const,
       location: current.campaign.scene,
+      companion: basicCompanionSheet(current.time.campaignMinute, "Entrou com o novo personagem."),
       appearance: companion.appearance.trim() || undefined,
     }));
     const existingNpcIds = new Set(newNpcs.map((npc) => npc.id));
@@ -1634,6 +1640,15 @@ export default function OracleApp() {
         false,
       );
     }
+  }
+
+  function chooseCompanionOffer(npcId: string, accept: boolean) {
+    if (gmBusy || gmRunningRef.current || activeDiceRoll) return;
+    const current = stateRef.current;
+    const next = resolveCompanionOffer(current, npcId, accept);
+    if (next === current) return;
+    stateRef.current = next;
+    setState(next);
   }
 
   function goHome() {
@@ -3050,8 +3065,7 @@ export default function OracleApp() {
 
           {view === "character" && (
             <section className="widePanel panel">
-              {animalCompanion || hasBeastform || hasExpansionSheet ? (
-                <div className="characterSheetTabs" role="tablist" aria-label="Ficha ativa" onKeyDown={(event) => {
+                <div className={`characterSheetTabs ${partyStyles.tabs}`} role="tablist" aria-label="Ficha ativa" onKeyDown={(event) => {
                   if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
                   const tabs = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button[role="tab"]')];
                   const index = tabs.indexOf(document.activeElement as HTMLButtonElement);
@@ -3072,6 +3086,16 @@ export default function OracleApp() {
                     className={showingCharacterSheet ? "active" : ""}
                     onClick={() => setCharacterSheetMode("character")}
                   >Personagem</button>
+                  <button
+                    type="button"
+                    role="tab"
+                    id="party-sheet-tab"
+                    aria-controls="party-sheet-panel"
+                    aria-selected={showingPartySheet}
+                    tabIndex={showingPartySheet ? 0 : -1}
+                    className={showingPartySheet ? "active" : ""}
+                    onClick={() => setCharacterSheetMode("party")}
+                  >Companheiros</button>
                   {animalCompanion && (
                   <button
                     type="button"
@@ -3082,7 +3106,7 @@ export default function OracleApp() {
                     tabIndex={showingCompanionSheet ? 0 : -1}
                     className={showingCompanionSheet ? "active" : ""}
                     onClick={() => setCharacterSheetMode("companion")}
-                  >Companheiro</button>
+                  >Companheiro animal</button>
                   )}
                   {hasBeastform && (
                     <button
@@ -3100,7 +3124,9 @@ export default function OracleApp() {
                     <button type="button" role="tab" id="expansion-transformations-tab" aria-controls="expansion-transformations-panel" aria-selected={showingExpansionSheet} tabIndex={showingExpansionSheet ? 0 : -1} className={showingExpansionSheet ? "active" : ""} onClick={() => setCharacterSheetMode("transformations")}>Transformações</button>
                   )}
                 </div>
-              ) : <div className="eyebrow">PERSONAGEM</div>}
+              {showingPartySheet && (
+                <PartyCompanions state={state} decisionBlocked={gmBusy || Boolean(state.pendingRoll) || Boolean(activeDiceRoll)} onDecision={chooseCompanionOffer} />
+              )}
               {showingCompanionSheet && animalCompanion && (
                 <div className="companionSheetView" id="companion-sheet-panel" role="tabpanel" aria-labelledby="companion-sheet-tab">
                   <div className="profileTop companionProfileTop">

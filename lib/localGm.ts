@@ -1,3 +1,4 @@
+import { partyCompanions } from "@/lib/companions";
 import type { GameState } from "@/lib/game";
 import { ownedCharacterAbilities, gmInstructions } from "@/lib/gm";
 import { expansionContext } from "@/lib/expansionTransformations";
@@ -38,6 +39,7 @@ export function localToolNames(state: GameState, playerText: string) {
   ]);
   const add = (...group: string[]) => group.forEach((name) => names.add(name));
   const d = state.character.daggerheart;
+  if (state.campaign.system === "Daggerheart") add("companion_offer_join");
   // Common actions remain available; specialized schemas are supplied when the scene needs them.
   if (/compr|vend|item|invent|pocao|pego|pegar|recolh|equip|arma|tesour|ouro|recompens|loot|consum|moeda/.test(text)) add("inventory_adjust");
   if (/missao|quest|tarefa|contrat|objetivo|aceit|entreg|recompens/.test(text)) add("quest_add", "quest_set_status");
@@ -84,6 +86,7 @@ export function buildLocalTurnInput(state: GameState, playerText: string) {
       progress: crafting.progress, pendingAttempt: crafting.pendingAttempt, recipes: relevant(crafting.recipes, keys, 3),
     } : undefined,
     activeQuests: relevant(state.quests.filter((quest) => quest.status === "active"), keys, 4),
+    partyCompanions: partyCompanions(state).map(({ id, name }) => ({ id, name })),
     npcs: relevant(state.npcs, keys, 5).map((npc) => ({ ...npc, appearance: clip(npc.appearance, 200), secret: clip(npc.secret, 300) })),
     memories: relevant(state.memories, keys, 5).map((entry) => ({ kind: entry.kind, text: clip(entry.text, 380) })),
     timeline: state.timeline?.slice(-3).map((entry) => ({ title: entry.title, description: clip(entry.description, 220) })),
@@ -113,6 +116,7 @@ export function localGmInstructions(state: GameState, playerText: string) {
     "Se precisar de um teste do jogador, chame request_player_roll com fórmula e CD; pare até o resultado. Nunca invente a rolagem ou narre seu desfecho antes dela. Se o resultado já está no contexto, use-o, sem pedir a mesma rolagem novamente. Use scene_set para novo local físico; advance_time só pelo tempo que realmente passou.",
     ...(state.campaign.system === "Daggerheart" ? [
       "Daggerheart: teste de Dualidade = 2d12 (Esperança/Medo) + traço, rollKind=duality, actionType=check/attack/reaction. Informe target quando souber. O motor interpreta resultados e modificadores. PV e Fadiga são MARCADOS; positivo em hp marca dano e negativo cura. Dano bruto use character_receive_damage. Não escolha movimento de morte pelo jogador. Não duplique recursos nem efeitos.",
+      "Se um NPC quiser entrar de verdade no grupo, registre companion_offer_join e indique a aba Companheiros para o jogador confirmar. Não use para mera presença, ajuda temporária ou enquanto a decisão depender de uma rolagem.",
       "Respeite as habilidades, ancestralidade, comunidade e companheiro registrados; não invente poderes. Consulte a disponibilidade de usos e trackers, e só aplique efeitos de habilidades possuídas.",
     ] : []),
     ...specialistRules,

@@ -249,6 +249,8 @@ export type Quest = {
 };
 
 export type Npc = {
+  companion?: import("@/lib/companions").CompanionSheet;
+  companionOffer?: import("@/lib/companions").CompanionOffer;
   cyberpunk?: {stats:Record<string,number>;hp:number;maxHp:number;armor:{body:number;head:number};injuries:string[]};
   id: string;
   name: string;

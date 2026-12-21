@@ -66,7 +66,7 @@ test("solo opening may retain an animal but prohibits invented starting party me
   const prompt = buildCampaignOpeningPrompt({ ...original, npcs: [] }, "creation");
   assert.match(prompt, /começa sem companheiros de grupo/);
   assert.match(prompt, /companheiro animal registrado na ficha/);
-  const petIndependent = buildCampaignOpeningPrompt({ ...original, npcs: [{ name: "Zora" }] }, "creation");
+  const petIndependent = buildCampaignOpeningPrompt({ ...original, npcs: [{ id: "zora", name: "Zora", companion: { reason: "Inicial" } }] }, "creation");
   assert.match(petIndependent, /Companheiros inicialmente disponíveis no contexto: Zora/);
   assert.doesNotMatch(petIndependent, /começa sem companheiros de grupo/);
 });

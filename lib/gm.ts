@@ -22,6 +22,7 @@ import {
 import { parseDiceFormula, type ParsedDiceFormula } from "@/lib/dice";
 import { formatTimelineEntryDate, timelineEntrySortValue, worldDateOrdinalMinute } from "@/lib/timeline";
 import { oracleTools } from "@/lib/tools";
+import { partyCompanions, proposeCompanion } from "@/lib/companions";
 import compendium from "./compendium/daggerheart.generated.json" with { type: "json" };
 import type { CompendiumEntry } from "@/lib/compendium/daggerheart";
 import { triggerCampaignMilestoneLevelUp } from "@/lib/daggerheartAdvancement";
@@ -145,6 +146,7 @@ export function gmInstructions(system: string) {
     "Quando uma característica visual estável de um personagem for estabelecida pela primeira vez, registre-a como memória visual.",
     "Não revele segredos que o personagem não teria como saber.",
     "Formate a resposta em parágrafos curtos. Separe sempre narração e fala em parágrafos distintos.",
+    "GRUPO: só use companion_offer_join quando um NPC quiser de fato se juntar ao grupo, não por mera presença ou ajuda temporária. Diga ao jogador que pode aceitar na aba Companheiros. Não decida por ele nem registre a entrada antes de uma rolagem pendente.",
     "Quando um NPC falar, coloque a fala em um parágrafo próprio, preferencialmente iniciada por travessão.",
     "Nunca entregue narração e várias falas como um único bloco corrido.",
     "Depois das ferramentas, produza a narração final e, quando apropriado, pergunte o que o jogador faz. A exceção é request_player_roll: após essa ferramenta, pare e aguarde a rolagem sem continuar a narração.",
@@ -152,7 +154,7 @@ export function gmInstructions(system: string) {
 }
 
 export function buildCampaignOpeningPrompt(state: GameState, source: "creation" | "restart") {
-  const companionNames = state.npcs.map((npc) => npc.name).filter(Boolean);
+  const companionNames = partyCompanions(state).map((npc) => npc.name).filter(Boolean);
   return [
     "ABERTURA AUTOMÁTICA DA CAMPANHA.",
     source === "restart"
@@ -226,6 +228,7 @@ export function buildTurnInput(state: GameState, playerText: string) {
         crafting: ensureCraftingState(state.crafting),
         activeQuests: state.quests.filter((quest) => quest.status === "active"),
         npcs: state.npcs,
+        partyCompanions: partyCompanions(state).map(({ id, name }) => ({ id, name })),
         memories: state.memories.slice(0, 20),
         timeline: (state.timeline ?? []).slice(-20),
         time: campaignTime ? {
@@ -256,6 +259,8 @@ export function executeGmTool(
   } catch {
     return { state, result: { ok: false, error: "Invalid JSON arguments." } };
   }
+
+  if (name === "companion_offer_join") return proposeCompanion(state, args);
 
   if (name === "scene_set") {
     const scene = String(args.scene || "").trim().slice(0, 140);

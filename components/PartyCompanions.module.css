@@ -1,0 +1,12 @@
+.tabs { flex-wrap: wrap; max-width: 100%; }
+.panel { display: grid; gap: 12px; padding-top: 16px; }
+.panel h2, .panel h3, .panel p { margin: 0; }
+.panel h2 { font-size: 18px; }
+.panel p, .panel small { color: #c0b2cc; }
+.card { display: grid; gap: 8px; margin: 8px 0; padding: 12px; border: 1px solid #382b45; border-radius: 12px; background: #120d1b; }
+.stats, .actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 0; }
+.stats div { min-width: 76px; }
+.stats dt { font-size: 11px; color: #c0b2cc; }
+.stats dd { margin: 0; font-weight: 700; }
+.actions button { min-height: 44px; padding: 7px 12px; border: 1px solid #59406c; border-radius: 8px; background: #21142e; color: #f3e8fd; cursor: pointer; }
+.actions button:disabled { opacity: .5; cursor: wait; }

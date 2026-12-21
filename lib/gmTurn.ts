@@ -139,6 +139,7 @@ export async function runGmTurn(
       if (narration || refusal) return {state: {...working, gmRecovery: undefined}, narration, refusal};
       continue;
     }
+    const asksPlayerToRoll = calls.some(({ name }) => name === "request_player_roll" || name === "craft_request_roll");
     let requiredLocalCallAccepted = false;
     for (const call of calls) {
       const name = String(call.name || "");
@@ -146,6 +147,8 @@ export async function runGmTurn(
       let result: unknown;
       if (working.pendingRoll) {
         result = {ok: false, waitingForPlayerRoll: true, pendingRoll: working.pendingRoll};
+      } else if (name === "companion_offer_join" && asksPlayerToRoll) {
+        result = {ok: false, waitingForPlayerRoll: true, error: "Só proponha a entrada depois de resolver a rolagem."};
       } else if (!tools.some((tool) => tool.name === name)) {
         result = {ok: false, error: "Esta ferramenta não está disponível nesta etapa."};
       } else {

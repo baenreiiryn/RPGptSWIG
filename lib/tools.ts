@@ -6,6 +6,22 @@ export type OracleTool = {
 
 export const oracleTools: OracleTool[] = [
   {
+    name: "companion_offer_join",
+    description: "Registra que um NPC específico quer entrar de verdade no grupo de aventureiros. Envie somente se a oferta/aceite do NPC foi estabelecida na cena e não depende de uma rolagem ainda não resolvida. Visita, escolta temporária, ajuda ocasional e NPC amistoso não são entrada no grupo. O jogador confirma na aba Companheiros; não narre a entrada como consumada antes disso.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        npcId: { type: "string", description: "ID do NPC conhecido no estado, quando disponível." },
+        name: { type: "string", description: "Nome da pessoa. Para NPC novo, é obrigatório." },
+        role: { type: "string", description: "Função narrativa curta, se conhecida; não é a classe do jogador." },
+        appearance: { type: "string", description: "Somente detalhes físicos públicos já estabelecidos." },
+        reason: { type: "string", description: "Motivo concreto da decisão do NPC de pedir para entrar no grupo." },
+      },
+      required: ["reason"],
+      additionalProperties: false,
+    },
+  },
+  {
     name: "scene_set",
     description: "Atualiza a cena/local físico atual quando o grupo entra em um ambiente significativamente diferente. Isso também solicita uma nova referência visual da web para o painel fixo da Sessão. Não use para pequenas ações dentro do mesmo local.",
     inputSchema: {
