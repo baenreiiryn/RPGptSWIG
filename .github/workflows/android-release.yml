@@ -55,6 +55,9 @@ jobs:
           base64 --decode .github/oraclerpg-test.jks.b64 > "$RUNNER_TEMP/oraclerpg-release.jks"
           echo "ORACLE_KEYSTORE_PATH=$RUNNER_TEMP/oraclerpg-release.jks" >> "$GITHUB_ENV"
 
+      - name: Test Android local tool policy
+        run: gradle -p android :app:testDebugUnitTest --stacktrace
+
       - name: Build signed APK
         env:
           ORACLE_KEYSTORE_PASSWORD: oraclerpg-test

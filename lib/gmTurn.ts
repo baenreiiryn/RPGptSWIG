@@ -101,18 +101,24 @@ export async function runGmTurn(
   let refusal = "";
   let repairRoll = false;
   let repairAttempts = 0;
+  let retryInvalidLocalCall = false;
+  let opening = local && text.startsWith("ABERTURA AUTOMÁTICA DA CAMPANHA") &&
+    availableTools.some((tool) => tool.name === "scene_set");
   for (let round = 0; round < (local ? 5 : 12); round++) {
     current();
-    const tools = repairRoll ? availableTools.filter((tool) => tool.name === "request_player_roll") : availableTools;
-    const opening = local && round === 0 && text.startsWith("ABERTURA AUTOMÁTICA DA CAMPANHA") && tools.some((tool) => tool.name === "scene_set");
+    const requiredTool = repairRoll ? "request_player_roll" : opening ? "scene_set" : "";
+    const tools = requiredTool ? availableTools.filter((tool) => tool.name === requiredTool) : availableTools;
     const response = await respond({
       model: options.model, instructions: local ? instructions : gmInstructions(working.campaign.system), input: [...input],
       ...(tools.length ? {tools} : {}),
-      ...(repairRoll ? {toolChoice: {type: "function", name: "request_player_roll"}} : opening ? {toolChoice: {type: "function", name: "scene_set"}} : {}),
+      ...(requiredTool ? {toolChoice: {type: "function", name: requiredTool}} : {}),
     });
     current();
     const output = Array.isArray(response.output) ? response.output : [];
     const calls = output.filter((item) => item.type === "function_call");
+    if (local && requiredTool && (calls.length !== 1 || calls[0].name !== requiredTool)) {
+      throw new Error("O modelo local não registrou a ação obrigatória. Tente retomar a resposta.");
+    }
     const draft = extractNarration(response);
     narration = draft || narration;
     refusal = extractRefusal(response) || refusal;
@@ -133,6 +139,7 @@ export async function runGmTurn(
       if (narration || refusal) return {state: {...working, gmRecovery: undefined}, narration, refusal};
       continue;
     }
+    let requiredLocalCallAccepted = false;
     for (const call of calls) {
       const name = String(call.name || "");
       const args = String(call.arguments || "{}");
@@ -158,10 +165,24 @@ export async function runGmTurn(
           checkpoint();
         }
       }
+      if (local && name === requiredTool && result && typeof result === "object" && (result as {ok?: boolean}).ok === true) {
+        requiredLocalCallAccepted = true;
+      }
       input.push({
         type: "function_call_output", call_id: call.call_id, output: JSON.stringify(result),
         ...(call.caller ? {caller: call.caller} : {}),
       });
+    }
+    if (local && requiredTool) {
+      if (!requiredLocalCallAccepted) {
+        if (retryInvalidLocalCall) throw new Error("O motor rejeitou os dados da ação obrigatória da IA local. Tente retomar a resposta.");
+        retryInvalidLocalCall = true;
+        narration = "";
+        refusal = "";
+        continue;
+      }
+      retryInvalidLocalCall = false;
+      if (requiredTool === "scene_set") opening = false;
     }
     if (working.pendingRoll) {
       return {state: {...working, gmRecovery: undefined}, narration: rollNarration(working, narration), refusal: ""};

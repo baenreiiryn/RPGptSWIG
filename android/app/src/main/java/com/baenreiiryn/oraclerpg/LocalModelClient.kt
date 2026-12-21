@@ -285,19 +285,17 @@ class LocalModelClient(private val context: Context) {
             val tail = items.drop(prefixSize)
             val canReuse = pendingConversation != null && conversationKey == key &&
                 prefix == expectedInput && tail.isNotEmpty() && tail.all { it.optString("type") == "function_call_output" }
-            val message: Message
-            val conversation: Conversation
-            if (canReuse) {
-                conversation = pendingConversation!!
-                message = transcript(tail).single()
-            } else {
+            // The published Android LiteRT-LM uses FST constraints, which accept only Auto.
+            // Offer a required tool alone and validate it in the app instead of forcing it in JNI.
+            fun beginConversation(retry: Boolean): Pair<Conversation, Message> {
                 closeConversation()
                 val messages = transcript(items)
                 require(messages.isNotEmpty()) { "Entrada vazia." }
-                // Constrained tool choice is needed for functions the game explicitly requires.
                 ExperimentalFlags.enableConversationConstrainedDecoding = forced.isNotEmpty()
-                conversation = runtime.createConversation(ConversationConfig(
-                    systemInstruction = Contents.of(instructions),
+                val system = if (retry) instructions +
+                    "\nA tentativa anterior não registrou a ação obrigatória. Retorne exatamente uma chamada a $forced com os argumentos da ação atual. Não escreva narração ou descreva a chamada em texto." else instructions
+                val conversation = runtime.createConversation(ConversationConfig(
+                    systemInstruction = Contents.of(system),
                     initialMessages = messages.dropLast(1),
                     tools = providers, automaticToolCalling = false,
                     samplerConfig = SamplerConfig(64, 0.95, 0.8),
@@ -305,10 +303,15 @@ class LocalModelClient(private val context: Context) {
                     thinkingConfig = ThinkingConfig(false)))
                 pendingConversation = conversation
                 conversationKey = key
-                message = messages.last()
+                return conversation to messages.last()
             }
-            val output = conversation.sendMessage(message,
-                toolChoice = if (forced.isNotEmpty()) ToolChoice.ForcedFunction(forced) else null)
+            val output = completeLocalToolTurn(forced, generate = { retry ->
+                val (conversation, message) = if (canReuse && !retry) {
+                    pendingConversation!! to transcript(tail).single()
+                } else beginConversation(retry)
+                if (forced.isEmpty()) conversation.sendMessage(message)
+                else conversation.sendMessage(message, toolChoice = ToolChoice.Auto)
+            }, emittedTools = { response -> response.toolCalls.map { it.name } })
             val narration = output.contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text }.trim()
             val responseItems = JSONArray()
             if (narration.isNotBlank()) responseItems.put(JSONObject().put("type", "message").put("role", "assistant")
@@ -320,7 +323,6 @@ class LocalModelClient(private val context: Context) {
                 responseItems.put(JSONObject().put("type", "function_call").put("call_id", id)
                     .put("name", call.name).put("arguments", gson.toJson(call.arguments)))
             }
-            if (forced.isNotEmpty()) check(output.toolCalls.any { it.name == forced }) { "O modelo não chamou a ferramenta exigida." }
             check(responseItems.length() > 0) { "O modelo local não retornou uma resposta." }
             if (output.toolCalls.isNotEmpty()) {
                 expectedInput = JSONArray(items + objects(responseItems)).toString()

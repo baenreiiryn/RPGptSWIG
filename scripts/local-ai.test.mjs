@@ -71,3 +71,68 @@ test("local game executes the same verified player-roll tool, with no GPT fallba
   assert.ok(result.state.pendingRoll);
   assert.equal(result.state.pendingRoll.label, "Escalar");
 });
+
+test("local campaign opening still requires scene_set before narrating", async () => {
+  const state = structuredClone(initialState);
+  const calls = [];
+  const result = await runGmTurn(state, "ABERTURA AUTOMÁTICA DA CAMPANHA: abra a aventura.", async (payload) => {
+    calls.push(payload);
+    if (calls.length === 1) return { output: [{
+      type: "function_call", name: "scene_set", call_id: "local-opening",
+      arguments: JSON.stringify({ scene: "Ponte do Vale", reason: "Primeiro local visível." }),
+    }] };
+    return { output_text: "Um guarda espera na ponte." };
+  }, { model: "local:gemma-4-e2b-it" });
+  assert.deepEqual(calls[0].toolChoice, { type: "function", name: "scene_set" });
+  assert.equal(calls[1].toolChoice, undefined);
+  assert.ok(calls[1].input.some(item => item.type === "function_call_output" && item.call_id === "local-opening" && JSON.parse(item.output).ok));
+  assert.equal(result.narration, "Um guarda espera na ponte.");
+  assert.ok(!result.state.pendingRoll);
+  assert.equal(result.state.campaign.scene, "Ponte do Vale");
+});
+
+test("local roll repair still creates a player roll instead of auto-resolving it", async () => {
+  const state = structuredClone(initialState);
+  const calls = [];
+  const result = await runGmTurn(state, "Quero escalar a parede.", async (payload) => {
+    calls.push(payload);
+    if (calls.length === 1) return { output_text: "Role 2d12 para escalar." };
+    return { output: [{
+      type: "function_call", name: "request_player_roll", call_id: "local-repair",
+      arguments: JSON.stringify({ label: "Escalar", reason: "A parede é íngreme.", formula: "2d12", rollKind: "duality", target: 12, actionType: "check" }),
+    }] };
+  }, { model: "local:gemma-4-e2b-it" });
+  assert.deepEqual(calls[1].toolChoice, { type: "function", name: "request_player_roll" });
+  assert.deepEqual(calls[1].tools.map(tool => tool.name), ["request_player_roll"]);
+  assert.equal(calls.length, 2);
+  assert.equal(result.state.pendingRoll?.label, "Escalar");
+});
+
+test("local opening retries invalid scene arguments without publishing rejected narration", async () => {
+  const state = structuredClone(initialState);
+  const calls = [];
+  const result = await runGmTurn(state, "ABERTURA AUTOMÁTICA DA CAMPANHA: abra a aventura.", async (payload) => {
+    calls.push(payload);
+    if (calls.length <= 2) return {
+      output_text: calls.length === 1 ? "Esta abertura não deve ser publicada." : "",
+      output: [{
+        type: "function_call", name: "scene_set", call_id: "scene-" + calls.length,
+        arguments: calls.length === 1 ? "{}" : JSON.stringify({ scene: "Ponte do Vale", reason: "Primeira cena." }),
+      }],
+    };
+    return { output_text: "O guarda espera na ponte." };
+  }, { model: "local:gemma-4-e2b-it" });
+  assert.equal(calls.length, 3);
+  assert.equal(calls[1].toolChoice.name, "scene_set");
+  assert.equal(calls[2].toolChoice, undefined);
+  assert.equal(result.state.campaign.scene, "Ponte do Vale");
+  assert.equal(result.narration, "O guarda espera na ponte.");
+});
+
+test("local required turn does not accept plain text as a valid starting scene", async () => {
+  const state = structuredClone(initialState);
+  await assert.rejects(
+    runGmTurn(state, "ABERTURA AUTOMÁTICA DA CAMPANHA: abra a aventura.", async () => ({ output_text: "Não registrei a cena." }), { model: "local:gemma-4-e2b-it" }),
+    /ação obrigatória/,
+  );
+});
